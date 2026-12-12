@@ -1194,7 +1194,7 @@ describe('objects / logs (Req 4.1, 4.2, 4.5)', () => {
       url: `/create_objects.fcgi?session=${token}`,
       payload: {
         object: 'actions',
-        values: [{ group_id: '1', name: 'Open door', action: 'open.sh', parameters: '', run_at: '0' }],
+        values: [{ id: '1', name: 'Open door', action: 'open.sh', parameters: '', run_at: '0' }],
       },
       headers: jsonHeaders(),
     });
@@ -1216,7 +1216,7 @@ describe('objects / logs (Req 4.1, 4.2, 4.5)', () => {
     const modifyResponse = await harness.app.inject({
       method: 'POST',
       url: `/modify_objects.fcgi?session=${token}`,
-      payload: { object: 'actions', values: { run_at: '2' }, where: { group_id: '1' } },
+      payload: { object: 'actions', values: { run_at: '2' }, where: { id: '1' } },
       headers: jsonHeaders(),
     });
     expect(modifyResponse.statusCode).toBe(200);
@@ -1225,7 +1225,7 @@ describe('objects / logs (Req 4.1, 4.2, 4.5)', () => {
     const destroyResponse = await harness.app.inject({
       method: 'POST',
       url: `/destroy_objects.fcgi?session=${token}`,
-      payload: { object: 'actions', where: { group_id: '1' } },
+      payload: { object: 'actions', where: { id: '1' } },
       headers: jsonHeaders(),
     });
     expect(destroyResponse.statusCode).toBe(200);
@@ -1793,7 +1793,7 @@ describe('objects / logs (Req 4.1, 4.2, 4.5)', () => {
     const token = await login(harness.app);
     const alarm = {
       name: 'Morning bell',
-      start: '28800',
+      time: '28800',
       sun: '0',
       mon: '1',
       tue: '1',
@@ -1827,7 +1827,7 @@ describe('objects / logs (Req 4.1, 4.2, 4.5)', () => {
     const modifyResponse = await harness.app.inject({
       method: 'POST',
       url: `/modify_objects.fcgi?session=${token}`,
-      payload: { object: 'timed_alarms', values: { start: '72000' }, where: { name: 'Morning bell' } },
+      payload: { object: 'timed_alarms', values: { time: '72000' }, where: { name: 'Morning bell' } },
       headers: jsonHeaders(),
     });
     expect(modifyResponse.statusCode).toBe(200);

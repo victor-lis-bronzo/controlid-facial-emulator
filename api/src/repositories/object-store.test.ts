@@ -803,9 +803,9 @@ describe('ObjectStore', () => {
 
     it('returns an empty array when no record matches the filters', async () => {
       await store.create('actions', [
-        { group_id: '1', name: 'Open door', action: 'open.sh', parameters: '', run_at: '0' },
+        { id: '1', name: 'Open door', action: 'open.sh', parameters: '', run_at: '0' },
       ]);
-      const rows = await store.load('actions', { group_id: '999' });
+      const rows = await store.load('actions', { id: '999' });
       expect(rows).toEqual([]);
     });
   });
@@ -813,7 +813,7 @@ describe('ObjectStore', () => {
   describe('load — actions filter validation (Req 4.5)', () => {
     it('throws ValidationError naming an unrecognized filter parameter', async () => {
       await store.create('actions', [
-        { group_id: '1', name: 'Open door', action: 'open.sh', parameters: '', run_at: '0' },
+        { id: '1', name: 'Open door', action: 'open.sh', parameters: '', run_at: '0' },
       ]);
       await expect(
         store.load('actions', { not_a_column: 'x' }),
@@ -826,42 +826,42 @@ describe('ObjectStore', () => {
 
   describe('actions CRUD happy path', () => {
     it('creates, loads, modifies, and destroys actions', async () => {
-      // create — `group_id` is the device-assigned identifier, not store-generated
+      // create — `id` is the device-assigned identifier, not store-generated
       const created = await store.create('actions', [
-        { group_id: '1', name: 'Open door', action: 'open.sh', parameters: '', run_at: '0' },
-        { group_id: '2', name: 'Close door', action: 'close.sh', parameters: '', run_at: '1' },
+        { id: '1', name: 'Open door', action: 'open.sh', parameters: '', run_at: '0' },
+        { id: '2', name: 'Close door', action: 'close.sh', parameters: '', run_at: '1' },
       ]);
       expect(created.ids).toEqual([1, 2]);
 
       // load all
       const all = await store.load('actions');
       expect(all).toHaveLength(2);
-      const first = all.find((r) => r.group_id === '1');
-      expect(first).toMatchObject({ group_id: '1', name: 'Open door', action: 'open.sh' });
+      const first = all.find((r) => r.id === '1');
+      expect(first).toMatchObject({ id: '1', name: 'Open door', action: 'open.sh' });
 
       // load filtered (AND semantics)
-      const filtered = await store.load('actions', { group_id: '2', run_at: '1' });
+      const filtered = await store.load('actions', { id: '2', run_at: '1' });
       expect(filtered).toHaveLength(1);
-      expect(filtered[0]).toMatchObject({ group_id: '2' });
+      expect(filtered[0]).toMatchObject({ id: '2' });
 
       // modify
-      const modified = await store.modify('actions', { run_at: '2' }, { group_id: '2' });
+      const modified = await store.modify('actions', { run_at: '2' }, { id: '2' });
       expect(modified.changes).toBe(1);
-      const afterModify = await store.load('actions', { group_id: '2' });
+      const afterModify = await store.load('actions', { id: '2' });
       expect(afterModify[0]).toMatchObject({ run_at: '2' });
 
       // destroy
-      const destroyed = await store.destroy('actions', { group_id: '1' });
+      const destroyed = await store.destroy('actions', { id: '1' });
       expect(destroyed.changes).toBe(1);
       const remaining = await store.load('actions');
       expect(remaining).toHaveLength(1);
-      expect(remaining[0]).toMatchObject({ group_id: '2' });
+      expect(remaining[0]).toMatchObject({ id: '2' });
     });
 
     it('throws ValidationError when creating with an unknown column', async () => {
       await expect(
         store.create('actions', [
-          { group_id: '1', name: 'x', action: 'x', parameters: '', run_at: '0', nope: 'x' },
+          { id: '1', name: 'x', action: 'x', parameters: '', run_at: '0', nope: 'x' },
         ]),
       ).rejects.toThrowError(/nope/);
     });
@@ -1613,7 +1613,7 @@ describe('ObjectStore', () => {
   describe('load — timed_alarms empty and no-match (Req 4.2)', () => {
     const baseAlarm = {
       name: 'Morning bell',
-      start: '28800',
+      time: '28800',
       sun: '0',
       mon: '1',
       tue: '1',
@@ -1638,7 +1638,7 @@ describe('ObjectStore', () => {
   describe('load — timed_alarms filter validation (Req 4.5)', () => {
     it('throws ValidationError naming an unrecognized filter parameter', async () => {
       await store.create('timed_alarms', [
-        { name: 'Morning bell', start: '28800', sun: '0', mon: '1', tue: '1', wed: '1', thu: '1', fri: '1', sat: '0' },
+        { name: 'Morning bell', time: '28800', sun: '0', mon: '1', tue: '1', wed: '1', thu: '1', fri: '1', sat: '0' },
       ]);
       await expect(
         store.load('timed_alarms', { not_a_column: 'x' }),
@@ -1652,7 +1652,7 @@ describe('ObjectStore', () => {
   describe('timed_alarms CRUD happy path', () => {
     const alarm1 = {
       name: 'Morning bell',
-      start: '28800',
+      time: '28800',
       sun: '0',
       mon: '1',
       tue: '1',
@@ -1661,7 +1661,7 @@ describe('ObjectStore', () => {
       fri: '1',
       sat: '0',
     };
-    const alarm2 = { ...alarm1, name: 'Evening bell', start: '64800' };
+    const alarm2 = { ...alarm1, name: 'Evening bell', time: '64800' };
 
     it('creates, loads, modifies, and destroys timed_alarms', async () => {
       // create
@@ -1678,14 +1678,14 @@ describe('ObjectStore', () => {
       expect(typeof first?.id).toBe('string');
 
       // load filtered (AND semantics)
-      const filtered = await store.load('timed_alarms', { name: 'Evening bell', start: '64800' });
+      const filtered = await store.load('timed_alarms', { name: 'Evening bell', time: '64800' });
       expect(filtered).toHaveLength(1);
 
       // modify
-      const modified = await store.modify('timed_alarms', { start: '72000' }, { name: 'Evening bell' });
+      const modified = await store.modify('timed_alarms', { time: '72000' }, { name: 'Evening bell' });
       expect(modified.changes).toBe(1);
       const afterModify = await store.load('timed_alarms', { name: 'Evening bell' });
-      expect(afterModify[0]).toMatchObject({ start: '72000' });
+      expect(afterModify[0]).toMatchObject({ time: '72000' });
 
       // destroy
       const destroyed = await store.destroy('timed_alarms', { name: 'Morning bell' });

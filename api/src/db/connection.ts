@@ -68,7 +68,16 @@ const CREATE_TABLE_STATEMENTS: readonly string[] = [
     registration TEXT NOT NULL,
     name TEXT NOT NULL,
     password TEXT,
-    image_path TEXT
+    image_path TEXT,
+    salt TEXT NOT NULL DEFAULT '',
+    user_type_id INTEGER,
+    begin_time INTEGER NOT NULL DEFAULT 0,
+    end_time INTEGER NOT NULL DEFAULT 0,
+    image_timestamp INTEGER NOT NULL DEFAULT 0,
+    last_access INTEGER NOT NULL DEFAULT 0,
+    expires INTEGER NOT NULL DEFAULT 0,
+    panic_password TEXT NOT NULL DEFAULT '',
+    panic_salt TEXT NOT NULL DEFAULT ''
   )`,
   `CREATE TABLE IF NOT EXISTS access_logs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -80,7 +89,14 @@ const CREATE_TABLE_STATEMENTS: readonly string[] = [
     portal_id TEXT NOT NULL DEFAULT '1',
     identification_rule_id TEXT NOT NULL DEFAULT '0',
     card_value TEXT NOT NULL DEFAULT '0',
-    log_type_id TEXT NOT NULL DEFAULT '-1'
+    log_type_id TEXT NOT NULL DEFAULT '-1',
+    qrcode_value TEXT NOT NULL DEFAULT '',
+    uhf_tag TEXT NOT NULL DEFAULT '',
+    pin_value TEXT NOT NULL DEFAULT '',
+    confidence INTEGER NOT NULL DEFAULT 0,
+    mask INTEGER NOT NULL DEFAULT 0,
+    equipment_id INTEGER NOT NULL DEFAULT 0,
+    component_id INTEGER NOT NULL DEFAULT 0
   )`,
   `CREATE TABLE IF NOT EXISTS change_logs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -99,7 +115,20 @@ const CREATE_TABLE_STATEMENTS: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS cards (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     value TEXT NOT NULL,
-    user_id TEXT NOT NULL
+    user_id TEXT NOT NULL,
+    wiegand_format_id INTEGER,
+    credential_type INTEGER NOT NULL DEFAULT 0,
+    secret TEXT NOT NULL DEFAULT ''
+  )`,
+  `CREATE TABLE IF NOT EXISTS wiegand_modes (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    format TEXT NOT NULL DEFAULT '',
+    parities TEXT NOT NULL DEFAULT '',
+    parities_calculation_order TEXT NOT NULL DEFAULT '',
+    inverted_facility INTEGER NOT NULL DEFAULT 0,
+    inverted_card INTEGER NOT NULL DEFAULT 0
   )`,
   `CREATE TABLE IF NOT EXISTS qrcodes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -114,7 +143,8 @@ const CREATE_TABLE_STATEMENTS: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS pins (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     value TEXT NOT NULL,
-    user_id TEXT NOT NULL
+    user_id TEXT NOT NULL,
+    pin_type INTEGER NOT NULL DEFAULT 0
   )`,
   `CREATE TABLE IF NOT EXISTS alarm_zones (
     zone INTEGER PRIMARY KEY,
@@ -129,10 +159,16 @@ const CREATE_TABLE_STATEMENTS: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS scheduled_unlocks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
-    message TEXT
+    message TEXT,
+    timestamp INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE TABLE IF NOT EXISTS scheduled_unlock_access_rules (
+    scheduled_unlock_id INTEGER NOT NULL,
+    access_rule_id INTEGER NOT NULL,
+    PRIMARY KEY (scheduled_unlock_id, access_rule_id)
   )`,
   `CREATE TABLE IF NOT EXISTS actions (
-    group_id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
     action TEXT NOT NULL,
     parameters TEXT NOT NULL,
@@ -184,7 +220,8 @@ const CREATE_TABLE_STATEMENTS: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS devices (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
-    ip TEXT NOT NULL
+    ip TEXT NOT NULL,
+    public_key TEXT NOT NULL DEFAULT ''
   )`,
   `CREATE TABLE IF NOT EXISTS catra_infos (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -205,17 +242,44 @@ const CREATE_TABLE_STATEMENTS: readonly string[] = [
     relay_timeout TEXT,
     door_sensor_enabled TEXT,
     door_sensor_idle TEXT,
-    auto_close_enabled TEXT
+    auto_close_enabled TEXT,
+    give_up_enabled TEXT,
+    rex_mode TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS contacts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT,
-    number TEXT
+    number TEXT,
+    info TEXT,
+    user_id INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS contact_groups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT,
+    description TEXT,
+    parent_id INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS contact_contact_groups (
+    contact_id INTEGER NOT NULL,
+    contact_group_id INTEGER NOT NULL,
+    PRIMARY KEY (contact_id, contact_group_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS kiosk_buttons (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    color TEXT,
+    text TEXT,
+    text_color TEXT,
+    font TEXT,
+    icon_name TEXT,
+    action TEXT,
+    font_size INTEGER,
+    icon_width INTEGER,
+    icon_height INTEGER
   )`,
   `CREATE TABLE IF NOT EXISTS timed_alarms (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
-    start TEXT NOT NULL,
+    time TEXT NOT NULL,
     sun TEXT NOT NULL,
     mon TEXT NOT NULL,
     tue TEXT NOT NULL,
@@ -230,7 +294,8 @@ const CREATE_TABLE_STATEMENTS: readonly string[] = [
     type TEXT NOT NULL,
     identification TEXT NOT NULL,
     device_id TEXT NOT NULL,
-    timestamp TEXT NOT NULL
+    timestamp TEXT NOT NULL,
+    uuid TEXT NOT NULL DEFAULT ''
   )`,
   `CREATE TABLE IF NOT EXISTS custom_thresholds (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -271,7 +336,26 @@ const CREATE_TABLE_STATEMENTS: readonly string[] = [
     login TEXT NOT NULL,
     password TEXT NOT NULL,
     portal_name TEXT NOT NULL,
-    enabled TEXT NOT NULL
+    enabled TEXT NOT NULL,
+    port TEXT NOT NULL DEFAULT '',
+    session_hash TEXT NOT NULL DEFAULT ''
+  )`,
+  `CREATE TABLE IF NOT EXISTS custom_objects (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    object TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS custom_object_fields (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    object_id INTEGER NOT NULL,
+    column_name TEXT NOT NULL,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL,
+    not_null INTEGER NOT NULL DEFAULT 0,
+    is_unique INTEGER NOT NULL DEFAULT 0,
+    default_value TEXT,
+    fk_object TEXT,
+    fk_field TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS sessions (
     token TEXT PRIMARY KEY,
@@ -296,7 +380,13 @@ const CREATE_TABLE_STATEMENTS: readonly string[] = [
   // See design.md → "Data Models → Idempotent DDL additions". ---
   `CREATE TABLE IF NOT EXISTS groups (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL
+    name TEXT NOT NULL,
+    identification_mode INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS group_compatibility (
+    group_id INTEGER NOT NULL,
+    compatible_group_id INTEGER NOT NULL,
+    PRIMARY KEY (group_id, compatible_group_id)
   )`,
   `CREATE TABLE IF NOT EXISTS users_groups (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -305,7 +395,9 @@ const CREATE_TABLE_STATEMENTS: readonly string[] = [
   )`,
   `CREATE TABLE IF NOT EXISTS portals (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL
+    name TEXT NOT NULL,
+    area_from_id INTEGER,
+    area_to_id INTEGER
   )`,
   `CREATE TABLE IF NOT EXISTS time_zones (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -320,7 +412,9 @@ const CREATE_TABLE_STATEMENTS: readonly string[] = [
   )`,
   `CREATE TABLE IF NOT EXISTS access_rules (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL
+    name TEXT NOT NULL,
+    type INTEGER NOT NULL DEFAULT 1,
+    priority INTEGER NOT NULL DEFAULT 0
   )`,
   `CREATE TABLE IF NOT EXISTS access_rule_groups (
     access_rule_id INTEGER NOT NULL REFERENCES access_rules(id) ON DELETE CASCADE,
@@ -340,13 +434,144 @@ const CREATE_TABLE_STATEMENTS: readonly string[] = [
 ];
 
 /**
- * Create all emulator tables if they do not already exist. Idempotent: safe to
+ * Columns added after a table first shipped. `CREATE TABLE IF NOT EXISTS`
+ * never alters an existing (persisted) table, so each entry is applied with
+ * `ALTER TABLE ... ADD COLUMN` only when the column is missing. Every
+ * definition is nullable or carries a DEFAULT, as SQLite requires.
+ */
+const ADDED_COLUMNS: readonly (readonly [table: string, column: string, ddl: string])[] = [
+  ['users', 'salt', "TEXT NOT NULL DEFAULT ''"],
+  ['users', 'user_type_id', 'INTEGER'],
+  ['users', 'begin_time', 'INTEGER NOT NULL DEFAULT 0'],
+  ['users', 'end_time', 'INTEGER NOT NULL DEFAULT 0'],
+  ['users', 'image_timestamp', 'INTEGER NOT NULL DEFAULT 0'],
+  ['users', 'last_access', 'INTEGER NOT NULL DEFAULT 0'],
+  ['users', 'expires', 'INTEGER NOT NULL DEFAULT 0'],
+  ['users', 'panic_password', "TEXT NOT NULL DEFAULT ''"],
+  ['users', 'panic_salt', "TEXT NOT NULL DEFAULT ''"],
+  ['access_logs', 'qrcode_value', "TEXT NOT NULL DEFAULT ''"],
+  ['access_logs', 'uhf_tag', "TEXT NOT NULL DEFAULT ''"],
+  ['access_logs', 'pin_value', "TEXT NOT NULL DEFAULT ''"],
+  ['access_logs', 'confidence', 'INTEGER NOT NULL DEFAULT 0'],
+  ['access_logs', 'mask', 'INTEGER NOT NULL DEFAULT 0'],
+  ['access_logs', 'equipment_id', 'INTEGER NOT NULL DEFAULT 0'],
+  ['access_logs', 'component_id', 'INTEGER NOT NULL DEFAULT 0'],
+  ['cards', 'wiegand_format_id', 'INTEGER'],
+  ['cards', 'credential_type', 'INTEGER NOT NULL DEFAULT 0'],
+  ['cards', 'secret', "TEXT NOT NULL DEFAULT ''"],
+  ['pins', 'pin_type', 'INTEGER NOT NULL DEFAULT 0'],
+  ['scheduled_unlocks', 'timestamp', 'INTEGER NOT NULL DEFAULT 0'],
+  ['devices', 'public_key', "TEXT NOT NULL DEFAULT ''"],
+  ['sec_boxs', 'give_up_enabled', 'TEXT'],
+  ['sec_boxs', 'rex_mode', 'TEXT'],
+  ['contacts', 'info', 'TEXT'],
+  ['contacts', 'user_id', 'INTEGER'],
+  ['access_events', 'uuid', "TEXT NOT NULL DEFAULT ''"],
+  ['network_interlocking_rules', 'port', "TEXT NOT NULL DEFAULT ''"],
+  ['network_interlocking_rules', 'session_hash', "TEXT NOT NULL DEFAULT ''"],
+  ['groups', 'identification_mode', 'INTEGER'],
+  ['portals', 'area_from_id', 'INTEGER'],
+  ['portals', 'area_to_id', 'INTEGER'],
+  ['access_rules', 'type', 'INTEGER NOT NULL DEFAULT 1'],
+  ['access_rules', 'priority', 'INTEGER NOT NULL DEFAULT 0'],
+];
+
+/** Columns renamed to match the official docs (applied only on legacy tables). */
+const RENAMED_COLUMNS: readonly (readonly [table: string, from: string, to: string])[] = [
+  ['actions', 'group_id', 'id'],
+  ['timed_alarms', 'start', 'time'],
+];
+
+/**
+ * Uniqueness the official docs require. Implemented as unique indexes (not
+ * inline constraints) so the same statements also upgrade persisted databases.
+ */
+const UNIQUE_INDEXES: readonly (readonly [name: string, table: string, column: string])[] = [
+  ['ux_cards_value', 'cards', 'value'],
+  ['ux_qrcodes_value', 'qrcodes', 'value'],
+  ['ux_uhf_tags_value', 'uhf_tags', 'value'],
+  ['ux_pins_value', 'pins', 'value'],
+  ['ux_pins_user_id', 'pins', 'user_id'],
+];
+
+/**
+ * Seed rows for the read-only `wiegand_modes` lookup table. The documentation
+ * defines the columns but not the row contents, so the layouts below are the
+ * standard industry Wiegand formats (documented divergence in the README).
+ */
+const WIEGAND_MODE_SEED: readonly (readonly [
+  id: number,
+  name: string,
+  size: number,
+  format: string,
+  parities: string,
+  order: string,
+])[] = [
+  [1, '26', 26, 'F[2:9], C[10:25]', 'E(1)[2:13], O(26)[14:25]', '1, 26'],
+  [2, '34', 34, 'F[2:17], C[18:33]', 'E(1)[2:17], O(34)[18:33]', '1, 34'],
+  [3, '35', 35, 'F[3:14], C[15:34]', 'E(2)[3:34], O(35)[2:34]', '2, 35'],
+  [4, '37(H10302)', 37, 'C[2:36]', 'E(1)[2:19], O(37)[19:36]', '1, 37'],
+  [5, '37(H10304)', 37, 'F[2:17], C[18:36]', 'E(1)[2:19], O(37)[19:36]', '1, 37'],
+  [6, '48', 48, 'F[3:24], C[25:47]', 'E(2)[3:47], O(48)[2:47]', '2, 48'],
+  [7, '56', 56, 'F[2:21], C[22:55]', '', ''],
+  [8, '64', 64, 'F[2:9], C[10:57]', '', ''],
+  [9, '32', 32, 'C[1:32]', '', ''],
+  [10, '40', 40, 'C[1:40]', '', ''],
+  [11, '42', 42, 'C[1:42]', '', ''],
+  [12, '66', 66, 'C[1:66]', '', ''],
+  [13, 'custom', 0, '', '', ''],
+];
+
+function tableColumns(db: DrizzleDb, table: string): string[] {
+  const rows = db.$client.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+  return rows.map((r) => r.name);
+}
+
+/**
+ * Bring a database created by an older version up to the current schema:
+ * rename columns, add missing columns, enforce documented uniqueness and seed
+ * the read-only lookup tables. Idempotent, additive, and never drops data.
+ */
+function migrate(db: DrizzleDb): void {
+  for (const [table, from, to] of RENAMED_COLUMNS) {
+    const cols = tableColumns(db, table);
+    if (cols.includes(from) && !cols.includes(to)) {
+      db.$client.exec(`ALTER TABLE ${table} RENAME COLUMN ${from} TO ${to}`);
+    }
+  }
+  for (const [table, column, ddl] of ADDED_COLUMNS) {
+    if (!tableColumns(db, table).includes(column)) {
+      db.$client.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
+    }
+  }
+  for (const [name, table, column] of UNIQUE_INDEXES) {
+    try {
+      db.$client.exec(`CREATE UNIQUE INDEX IF NOT EXISTS ${name} ON ${table}(${column})`);
+    } catch {
+      // A legacy database that already holds duplicates cannot take the unique
+      // index; keep it usable rather than refusing to boot.
+    }
+  }
+  const seed = db.$client.prepare(
+    `INSERT OR IGNORE INTO wiegand_modes
+       (id, name, size, format, parities, parities_calculation_order)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  );
+  for (const row of WIEGAND_MODE_SEED) {
+    seed.run(...row);
+  }
+}
+
+/**
+ * Create all emulator tables if they do not already exist, then upgrade any
+ * pre-existing (persisted) tables to the current shape. Idempotent: safe to
  * call on every startup regardless of whether the database is new or existing.
  */
 export function createTables(db: DrizzleDb): void {
   for (const statement of CREATE_TABLE_STATEMENTS) {
     db.$client.exec(statement);
   }
+  migrate(db);
 }
 
 /**

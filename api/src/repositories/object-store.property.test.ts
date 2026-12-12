@@ -297,7 +297,7 @@ describe('ObjectStore.load — Property 10 (cards): filtered queries return the 
   it('returns precisely the records matching every supplied filter (AND semantics)', async () => {
     await fc.assert(
       fc.asyncProperty(
-        fc.array(cardRecordArb, { minLength: 1, maxLength: 12 }),
+        fc.uniqueArray(cardRecordArb, { minLength: 1, maxLength: 12, selector: (r) => r.value }),
         fc.subarray([...CARD_FILTERABLE_FIELDS]),
         fc.nat(),
         async (records, filterFields, pivotSeed) => {
@@ -372,7 +372,7 @@ describe('ObjectStore.load — Property 10 (qrcodes): filtered queries return th
   it('returns precisely the records matching every supplied filter (AND semantics)', async () => {
     await fc.assert(
       fc.asyncProperty(
-        fc.array(qrcodeRecordArb, { minLength: 1, maxLength: 12 }),
+        fc.uniqueArray(qrcodeRecordArb, { minLength: 1, maxLength: 12, selector: (r) => r.value }),
         fc.subarray([...QRCODE_FILTERABLE_FIELDS]),
         fc.nat(),
         async (records, filterFields, pivotSeed) => {
@@ -447,7 +447,7 @@ describe('ObjectStore.load — Property 10 (uhf_tags): filtered queries return t
   it('returns precisely the records matching every supplied filter (AND semantics)', async () => {
     await fc.assert(
       fc.asyncProperty(
-        fc.array(uhfTagRecordArb, { minLength: 1, maxLength: 12 }),
+        fc.uniqueArray(uhfTagRecordArb, { minLength: 1, maxLength: 12, selector: (r) => r.value }),
         fc.subarray([...UHF_TAG_FILTERABLE_FIELDS]),
         fc.nat(),
         async (records, filterFields, pivotSeed) => {
@@ -522,7 +522,7 @@ describe('ObjectStore.load — Property 10 (pins): filtered queries return the e
   it('returns precisely the records matching every supplied filter (AND semantics)', async () => {
     await fc.assert(
       fc.asyncProperty(
-        fc.array(pinRecordArb, { minLength: 1, maxLength: 12 }),
+        fc.uniqueArray(pinRecordArb, { minLength: 1, maxLength: 12, comparator: (a, b) => a.value === b.value || a.user_id === b.user_id }),
         fc.subarray([...PIN_FILTERABLE_FIELDS]),
         fc.nat(),
         async (records, filterFields, pivotSeed) => {
@@ -809,12 +809,12 @@ describe('ObjectStore.load — Property 10 (scheduled_unlocks): filtered queries
   });
 });
 
-/** The wire columns of `actions` that we generate/filter on (excluding `group_id`, the PK). */
+/** The wire columns of `actions` that we generate/filter on (excluding `id`, the PK). */
 const ACTION_FILTERABLE_FIELDS = ['name', 'action', 'parameters', 'run_at'] as const;
 
 type ActionFilterableField = (typeof ACTION_FILTERABLE_FIELDS)[number];
 
-/** Generator for a single actions record (wire shape, all strings; `group_id` assigned by the test). */
+/** Generator for a single actions record (wire shape, all strings; `id` assigned by the test). */
 const actionRecordArb: fc.Arbitrary<Record<ActionFilterableField, string>> = fc.record({
   name: smallValue,
   action: smallValue,
@@ -834,7 +834,7 @@ describe('ObjectStore.load — Property 10 (actions): filtered queries return th
           const db = createDb({ mode: 'ephemeral' });
           try {
             const store = new ObjectStore(db);
-            const records = bareRecords.map((rec, i) => ({ ...rec, group_id: String(i + 1) }));
+            const records = bareRecords.map((rec, i) => ({ ...rec, id: String(i + 1) }));
             await store.create('actions', records);
 
             const pivot = records[pivotSeed % records.length];
@@ -850,7 +850,7 @@ describe('ObjectStore.load — Property 10 (actions): filtered queries return th
             const loaded = await store.load('actions', filters);
 
             const key = (r: Record<string, unknown>): string =>
-              [...ACTION_FILTERABLE_FIELDS, 'group_id'].map((f) => String(r[f])).join('\u0001');
+              [...ACTION_FILTERABLE_FIELDS, 'id'].map((f) => String(r[f])).join('\u0001');
 
             const expectedCounts = new Map<string, number>();
             for (const r of expected) {
@@ -1687,7 +1687,7 @@ describe('ObjectStore.load — Property 10 (contacts): filtered queries return t
 /** The wire columns of `timed_alarms` that we generate/filter on. */
 const TIMED_ALARM_FILTERABLE_FIELDS = [
   'name',
-  'start',
+  'time',
   'sun',
   'mon',
   'tue',
@@ -1702,7 +1702,7 @@ type TimedAlarmFilterableField = (typeof TIMED_ALARM_FILTERABLE_FIELDS)[number];
 /** Generator for a single timed_alarms record (wire shape, all strings). */
 const timedAlarmRecordArb: fc.Arbitrary<Record<TimedAlarmFilterableField, string>> = fc.record({
   name: smallValue,
-  start: smallValue,
+  time: smallValue,
   sun: smallValue,
   mon: smallValue,
   tue: smallValue,
