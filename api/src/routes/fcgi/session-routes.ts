@@ -1,21 +1,22 @@
 /**
- * Session and login `.fcgi` routes plus the reusable session guard (task 12.1).
- *
- * Registers the two unprotected session endpoints and exposes a `requireSession`
- * preHandler that protected routes attach to short-circuit to `401` on an
- * absent/empty/malformed/expired token (Req 2.5):
+ * Session and login `.fcgi` routes plus the reusable session guard.
  *
  *   - `POST /login.fcgi` (Req 2.1, 2.2, 2.3): validates the `login`/`password`
  *     body; `400` naming the missing field when either is absent; `401` on a
- *     credential mismatch against the resolved admin credentials; otherwise
- *     issues a token via {@link SessionService} and returns `{ session }`.
+ *     credential mismatch against the current credentials
+ *     ({@link CredentialService}); otherwise issues a token via
+ *     {@link SessionService} and returns `{ session }`.
  *   - `POST /session_is_valid.fcgi`: returns `{ session_is_valid: boolean }`
- *     from `SessionService.validate(...) === 'valid'`.
+ *     from `SessionService.validate(...) === 'valid'`. The session is read from
+ *     the query string (as the docs show) or a `session` body field.
+ *   - `POST /logout.fcgi` (protected): ends the current session; no return value.
+ *   - `POST /change_login.fcgi` (protected): replaces the login/password used by
+ *     `login.fcgi` (clear-text password, persisted per state mode).
  *   - `requireSession`: reads the token from `?session=` (query) or a `session`
  *     body field (some clients send it there), validates it, and rejects with
  *     `401` — not processing the command — on anything but `'valid'` (Req 2.5).
  *
- * Handlers are thin translators: all logic lives in {@link SessionService}.
+ * Handlers are thin translators: all logic lives in the services.
  */
 import type {
   FastifyInstance,
@@ -24,7 +25,7 @@ import type {
   preHandlerHookHandler,
 } from 'fastify';
 import type { Container } from '../../composition/container.js';
-import type { ResolvedConfig } from '../../composition/bootstrap.js';
+import { MAX_CREDENTIAL_LENGTH } from '../../composition/bootstrap.js';
 import type {
   LoginResponse,
   SessionIsValidResponse,
@@ -32,7 +33,7 @@ import type {
 import { BadRequestError, UnauthorizedError } from '../errors.js';
 
 /** Extract a candidate session token from `?session=` or a `session` body field. */
-function extractSessionToken(request: FastifyRequest): string | undefined {
+export function extractSessionToken(request: FastifyRequest): string | undefined {
   const query = request.query as Record<string, unknown> | undefined;
   const fromQuery = query?.session;
   if (typeof fromQuery === 'string') {
@@ -62,17 +63,18 @@ export function makeRequireSession(container: Container): preHandlerHookHandler 
       // the protected command is never processed (Req 2.5).
       throw new UnauthorizedError('Invalid or expired session token.');
     }
+    container.audit.record('api', `${request.method} ${request.url.split('?')[0] ?? ''}`);
   };
 }
 
 /**
- * Register `/login.fcgi` and `/session_is_valid.fcgi` (both unprotected) on the
- * app. Uses the resolved admin credentials for the login check (Req 2.2).
+ * Register `/login.fcgi` and `/session_is_valid.fcgi` (unprotected) plus
+ * `/logout.fcgi` and `/change_login.fcgi` (session-protected) on the app.
  */
 export function registerSessionRoutes(
   app: FastifyInstance,
   container: Container,
-  resolved: ResolvedConfig,
+  requireSession: preHandlerHookHandler,
 ): void {
   app.post(
     '/login.fcgi',
@@ -96,7 +98,7 @@ export function registerSessionRoutes(
       }
 
       // 401 on credential mismatch, no token returned (Req 2.2).
-      if (login !== resolved.login || password !== resolved.password) {
+      if (!container.credentials.verify(login as string, password as string)) {
         throw new UnauthorizedError('Authentication failed: invalid credentials.');
       }
 
@@ -110,11 +112,41 @@ export function registerSessionRoutes(
   app.post(
     '/session_is_valid.fcgi',
     async (request: FastifyRequest, reply: FastifyReply): Promise<SessionIsValidResponse> => {
-      const body = (request.body ?? {}) as Record<string, unknown>;
-      const session = typeof body.session === 'string' ? body.session : undefined;
-      const verdict = await container.sessions.validate(session);
+      const verdict = await container.sessions.validate(extractSessionToken(request));
       reply.type('application/json');
       return { session_is_valid: verdict === 'valid' };
+    },
+  );
+
+  app.post(
+    '/logout.fcgi',
+    { preHandler: requireSession },
+    async (request: FastifyRequest, reply: FastifyReply): Promise<Record<string, never>> => {
+      await container.sessions.revoke(extractSessionToken(request));
+      reply.type('application/json');
+      return {};
+    },
+  );
+
+  app.post(
+    '/change_login.fcgi',
+    { preHandler: requireSession },
+    async (request: FastifyRequest, reply: FastifyReply): Promise<Record<string, never>> => {
+      const body = (request.body ?? {}) as Record<string, unknown>;
+      for (const field of ['login', 'password'] as const) {
+        const value = body[field];
+        if (typeof value !== 'string' || value === '') {
+          throw new BadRequestError(`Missing required field: '${field}'.`);
+        }
+        if (value.length > MAX_CREDENTIAL_LENGTH) {
+          throw new BadRequestError(
+            `Field '${field}' must be at most ${String(MAX_CREDENTIAL_LENGTH)} characters.`,
+          );
+        }
+      }
+      container.credentials.change(body.login as string, body.password as string);
+      reply.type('application/json');
+      return {};
     },
   );
 }

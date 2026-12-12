@@ -70,6 +70,8 @@ export interface BuildAppOptions {
 const KNOWN_FCGI_ROUTES: Record<string, ReadonlyArray<'GET' | 'POST'>> = {
   '/login.fcgi': ['POST'],
   '/session_is_valid.fcgi': ['POST'],
+  '/logout.fcgi': ['POST'],
+  '/change_login.fcgi': ['POST'],
   '/set_configuration.fcgi': ['POST'],
   '/get_configuration.fcgi': ['POST'],
   '/create_objects.fcgi': ['POST'],
@@ -222,7 +224,7 @@ export async function buildApp(
 
   // --- Routes. ---
   const requireSession = makeRequireSession(container);
-  registerSessionRoutes(app, container, resolved);
+  registerSessionRoutes(app, container, requireSession);
   registerConfigRoutes(app, container, requireSession);
   await registerObjectRoutes(app, container, resolved, requireSession);
   registerSchemaRoutes(app, container, requireSession);

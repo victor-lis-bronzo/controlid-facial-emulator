@@ -46,6 +46,10 @@ import { PortalService } from '../services/portal-service.js';
 import { TimeZoneService } from '../services/time-zone-service.js';
 import { AccessRuleService } from '../services/access-rule-service.js';
 import { DashboardService } from '../services/dashboard-service.js';
+import { DeviceStateRepository } from '../repositories/device-state-repository.js';
+import { DeviceClock } from '../services/device-clock.js';
+import { AuditService } from '../services/audit-service.js';
+import { CredentialService } from '../services/credential-service.js';
 
 /**
  * Optional test seams for {@link buildContainer}. Production callers omit these
@@ -57,7 +61,11 @@ export interface BuildContainerOverrides {
   pushHttpPost?: HttpPostFn;
   /** Injected retry sleep for the PushEngine (no-op in tests). */
   pushSleep?: SleepFn;
-  /** Injected clock (epoch ms) shared by SessionService and SimulationService. */
+  /**
+   * Injected base clock (epoch ms). It feeds the shared {@link DeviceClock}, so
+   * sessions, simulated access logs and the audit log all use it (plus any
+   * offset set through `set_system_time.fcgi`).
+   */
   now?: () => number;
   /** Injected photo storage (in-memory in tests) instead of the disk-backed default. */
   photoStorage?: PhotoStorage;
@@ -69,6 +77,16 @@ export interface BuildContainerOverrides {
  */
 export interface Container {
   readonly config: ConfigService;
+  /** Device-level key/value state (credentials, clock offset, OEM, ...). */
+  readonly deviceState: DeviceStateRepository;
+  /**
+   * The emulated device clock. Anything that timestamps events (access logs,
+   * decision engine, audit log) should read `clock.now()` rather than
+   * `Date.now()`, so `set_system_time.fcgi` is honored.
+   */
+  readonly clock: DeviceClock;
+  readonly audit: AuditService;
+  readonly credentials: CredentialService;
   readonly sessions: SessionService;
   readonly logger: InterceptionLogger;
   readonly pushEngine: PushEngine;
@@ -102,7 +120,14 @@ export function buildContainer(
   overrides: BuildContainerOverrides = {},
 ): Container {
   const config = new ConfigService(db);
-  const sessions = new SessionService(db, overrides.now);
+  const deviceState = new DeviceStateRepository(db);
+  const clock = new DeviceClock(overrides.now, deviceState);
+  const audit = new AuditService(db, clock.now);
+  const credentials = new CredentialService(deviceState, {
+    login: resolved.login,
+    password: resolved.password,
+  });
+  const sessions = new SessionService(db, clock.now);
   const logger = new InterceptionLogger(db);
 
   const pushEngine = new PushEngine({
@@ -117,13 +142,13 @@ export function buildContainer(
   const photos = overrides.photoStorage ?? createPhotoStorage(resolved.dataDir);
 
   const objectStore = new ObjectStore(db);
-  const users = new UserRepository(db, photos);
+  const users = new UserRepository(db, photos, clock.now);
 
   const simulation = new SimulationService({
     pushEngine,
     users,
     deviceId: resolved.deviceId,
-    now: overrides.now,
+    now: clock.now,
   });
 
   // Admin repositories over the same DrizzleDb.
@@ -154,6 +179,10 @@ export function buildContainer(
 
   return {
     config,
+    deviceState,
+    clock,
+    audit,
+    credentials,
     sessions,
     logger,
     pushEngine,

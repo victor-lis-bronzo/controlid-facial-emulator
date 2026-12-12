@@ -116,6 +116,22 @@ export class SessionService {
   }
 
   /**
+   * Invalidate one session (`logout.fcgi`). Idempotent: unknown tokens are
+   * ignored.
+   */
+  public async revoke(token: string | undefined): Promise<void> {
+    if (token === undefined || !TOKEN_PATTERN.test(token)) {
+      return;
+    }
+    this.db.delete(sessions).where(eq(sessions.token, token)).run();
+  }
+
+  /** Invalidate every session (reboot / factory reset). */
+  public async revokeAll(): Promise<void> {
+    this.db.delete(sessions).run();
+  }
+
+  /**
    * Optional maintenance helper: delete every session whose expiry instant is
    * at or before the current time. Not required by any route, but useful to
    * keep the `sessions` table from growing unbounded.
