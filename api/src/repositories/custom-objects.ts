@@ -23,6 +23,9 @@ export const CUSTOM_FIELD_TYPES = ['INTEGER', 'BIGINT', 'TEXT', 'BLOB'] as const
 export type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number];
 
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+/** Scratch table used while rebuilding; leading `__` + `$` can never match IDENTIFIER. */
+const SCRATCH_TABLE = '__rebuild$tmp';
+const PROTOTYPE_NAMES = new Set(['__proto__', 'constructor', 'prototype', 'toString', 'valueOf', 'hasOwnProperty']);
 
 interface ObjectRow {
   id: number;
@@ -74,6 +77,8 @@ export interface ObjectMetadata {
 export interface BuiltInObjects {
   has(object: string): boolean;
   hasField(object: string, field: string): boolean;
+  /** True when `name` is the SQL table of a built-in object. */
+  hasTable(name: string): boolean;
 }
 
 function fail(message: string, parameter?: string): never {
@@ -164,6 +169,11 @@ export class CustomObjectSchema {
 
   // ----- reads --------------------------------------------------------------
 
+  /** A custom object whose name collides with a built-in is never adopted. */
+  private shadowed(object: string): boolean {
+    return this.builtIns.has(object) || this.builtIns.hasTable(object);
+  }
+
   private objectRow(object: string): ObjectRow | undefined {
     return this.sqlite.prepare('SELECT * FROM custom_objects WHERE object = ?').get(object) as
       | ObjectRow
@@ -177,7 +187,7 @@ export class CustomObjectSchema {
   }
 
   has(object: string): boolean {
-    return this.objectRow(object) !== undefined;
+    return this.objectRow(object) !== undefined && !this.shadowed(object);
   }
 
   hasField(object: string, field: string): boolean {
@@ -191,7 +201,7 @@ export class CustomObjectSchema {
   /** Build the {@link ObjectDefinition} for a custom object, if it exists. */
   definition(object: string): ObjectDefinition | undefined {
     const row = this.objectRow(object);
-    if (row === undefined) {
+    if (row === undefined || this.shadowed(object)) {
       return undefined;
     }
     const cols: Record<string, SQLiteColumnBuilderBase> = {
@@ -209,7 +219,7 @@ export class CustomObjectSchema {
       }
     }
     const table = sqliteTable(row.object, cols as never);
-    const columns: Record<string, ColumnDefinition> = {};
+    const columns = Object.create(null) as Record<string, ColumnDefinition>;
     for (const [name, column] of Object.entries(
       getTableColumns(table) as Record<string, SQLiteColumn>,
     )) {
@@ -228,6 +238,9 @@ export class CustomObjectSchema {
     const out: Record<string, ObjectMetadata> = {};
     const objects = this.sqlite.prepare('SELECT * FROM custom_objects ORDER BY id').all() as ObjectRow[];
     for (const o of objects) {
+      if (this.shadowed(o.object)) {
+        continue;
+      }
       const fields: ObjectMetadata['fields'] = {
         id: {
           type: 'INTEGER',
@@ -267,7 +280,12 @@ export class CustomObjectSchema {
     if (!Array.isArray(fieldsInput) || fieldsInput.length === 0) {
       fail("Field 'fields' must be a non-empty array.", 'fields');
     }
-    if (this.builtIns.has(object) || this.tableExists(object) || this.has(object)) {
+    if (
+      PROTOTYPE_NAMES.has(object) ||
+      this.builtIns.has(object) ||
+      this.tableExists(object) ||
+      this.has(object)
+    ) {
       fail(`Object '${object}' already exists.`, 'object');
     }
     let customId: number | undefined;
@@ -315,7 +333,16 @@ export class CustomObjectSchema {
         if (row === undefined) {
           continue;
         }
+        if (this.shadowed(row.object)) {
+          fail(`Refusing to drop built-in table '${row.object}'.`, 'ids');
+        }
         this.sqlite.exec(`DROP TABLE IF EXISTS ${quote(row.object)}`);
+        // Other custom objects no longer have a target for their foreign keys.
+        this.sqlite
+          .prepare(
+            'UPDATE custom_object_fields SET fk_object = NULL, fk_field = NULL WHERE fk_object = ?',
+          )
+          .run(row.object);
         this.sqlite.prepare('DELETE FROM custom_object_fields WHERE object_id = ?').run(row.id);
         this.sqlite.prepare('DELETE FROM custom_objects WHERE id = ?').run(row.id);
       }
@@ -557,7 +584,7 @@ export class CustomObjectSchema {
       return;
     }
 
-    const tmp = `${row.object}__rebuild`;
+    const tmp = SCRATCH_TABLE; // not a valid IDENTIFIER, so never a custom object
     this.sqlite.exec(`DROP TABLE IF EXISTS ${quote(tmp)}`);
     this.sqlite.exec(createSql(tmp));
 
@@ -587,7 +614,16 @@ export class CustomObjectSchema {
       }
       throw error;
     }
+    const seq = this.sqlite
+      .prepare('SELECT seq FROM sqlite_sequence WHERE name = ?')
+      .get(row.object) as { seq: number } | undefined;
     this.sqlite.exec(`DROP TABLE ${quote(row.object)}`);
     this.sqlite.exec(`ALTER TABLE ${quote(tmp)} RENAME TO ${quote(row.object)}`);
+    if (seq !== undefined) {
+      // Keep AUTOINCREMENT monotonic: ids of deleted rows are never reused.
+      this.sqlite
+        .prepare('UPDATE sqlite_sequence SET seq = MAX(seq, ?) WHERE name = ?')
+        .run(seq.seq, row.object);
+    }
   }
 }

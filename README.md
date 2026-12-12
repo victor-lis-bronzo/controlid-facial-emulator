@@ -340,6 +340,13 @@ is called out here so you can distinguish emulated behavior from the reference:
   `where`/`order` returns `400`. In the array form of `where`, `connector` strings are
   ignored and all constraints are ANDed. `limit`/`offset` and the `IN` list cap (999) follow
   the docs.
+- **Legacy databases and uniqueness.** When a persisted database from an older release
+  already holds duplicate `cards`/`qrcodes`/`uhf_tags` values or duplicate `pins`
+  values/`user_id`s, the documented unique index cannot be created; the emulator boots
+  anyway, silently skips that index and keeps the duplicates (new databases are enforced).
+- **`users.image_path` is not on the wire.** The stored image path is internal; it is no
+  longer returned by `load_objects.fcgi` nor accepted in `create`/`modify` (it was never a
+  documented `users` field).
 - **Custom object schema.** Custom objects are real SQLite tables named after the
   `object` (an identifier; names clashing with built-in objects or internal tables are
   rejected) with an implicit `id INTEGER PRIMARY KEY AUTOINCREMENT`. `foreign_key`

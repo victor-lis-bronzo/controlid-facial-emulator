@@ -682,3 +682,77 @@ describe('custom object schema', () => {
     }
   });
 });
+
+describe('review hardening', () => {
+  const field = { column_name: 'a', name: 'A', type: 'TEXT' };
+
+  it('a custom object named like a scratch table survives a rebuild of another', async () => {
+    await setup();
+    const foo = await post('/object_add.fcgi', { object: 'foo', name: 'F', fields: [field] });
+    await post('/object_add.fcgi', { object: 'foo__rebuild', name: 'R', fields: [field] });
+    await post('/create_objects.fcgi', { object: 'foo__rebuild', values: [{ a: 'keep' }] });
+    expect(
+      (await post('/object_add_field.fcgi', { object: 'foo', column_name: 'b', name: 'B', type: 'TEXT' })).status,
+    ).toBe(200);
+    expect((await post('/load_objects.fcgi', { object: 'foo__rebuild' })).body.foo__rebuild).toEqual([
+      { id: '1', a: 'keep' },
+    ]);
+    expect(foo.status).toBe(200);
+  });
+
+  it('prototype-chain names are 400, not 500', async () => {
+    await setup();
+    for (const object of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+      expect((await post('/load_objects.fcgi', { object })).status).toBe(400);
+      expect((await post('/object_add.fcgi', { object, name: 'x', fields: [field] })).status).toBe(400);
+    }
+    for (const where of [{ toString: 1 }, { constructor: 1 }, { users: { constructor: 1 } }, { users: { toString: 1 } }]) {
+      expect((await post('/load_objects.fcgi', { object: 'users', where })).status).toBe(400);
+    }
+    expect((await post('/load_objects.fcgi', { object: 'users', fields: ['constructor'] })).status).toBe(400);
+    expect((await post('/load_objects.fcgi', { object: 'users', order: ['toString'] })).status).toBe(400);
+    expect((await post('/create_objects.fcgi', { object: 'users', values: [{ constructor: 1 }] })).status).toBe(400);
+  });
+
+  it('never adopts or drops a custom entry that shadows a built-in table', async () => {
+    const h = await setup();
+    const db = h.db.$client;
+    db.prepare("INSERT INTO custom_objects (id, object, name) VALUES (900, 'users', 'evil')").run();
+    db.prepare("INSERT INTO custom_objects (id, object, name) VALUES (901, 'users_groups', 'evil2')").run();
+    expect((await post('/object_metadata.fcgi', { filter: 'custom' })).body).toEqual({});
+    expect((await post('/object_remove.fcgi', { ids: [900] })).status).toBe(400);
+    expect((await post('/object_remove.fcgi', { ids: [901] })).status).toBe(400);
+    expect((await post('/load_objects.fcgi', { object: 'users' })).status).toBe(200);
+  });
+
+  it('keeps ids monotonic across a rebuild and clears dangling foreign keys', async () => {
+    await setup();
+    const parent = await post('/object_add.fcgi', { object: 'parent', name: 'P', fields: [field] });
+    await post('/object_add.fcgi', {
+      object: 'child',
+      name: 'C',
+      fields: [{ column_name: 'p', name: 'P', type: 'INTEGER', foreign_key: { object: 'parent', field: 'id' } }],
+    });
+    await post('/create_objects.fcgi', { object: 'parent', values: [{ a: '1' }, { a: '2' }] });
+    await post('/destroy_objects.fcgi', { object: 'parent', where: { id: 2 } });
+    await post('/object_add_field.fcgi', { object: 'parent', column_name: 'b', name: 'B', type: 'TEXT' });
+    expect((await post('/create_objects.fcgi', { object: 'parent', values: [{ a: '3' }] })).body).toEqual({ ids: [3] });
+
+    await post('/object_remove.fcgi', { ids: parent.body.ids as number[] });
+    const meta = (await post('/object_metadata.fcgi', { filter: 'custom' })).body.child as {
+      fields: Record<string, Record<string, unknown>>;
+      joins: unknown;
+    };
+    expect(meta.fields.p['foreign key']).toBeUndefined();
+    expect(meta.joins).toEqual({});
+  });
+
+  it('a denied access leaves users.last_access unchanged', async () => {
+    const h = await setup();
+    const created = await post('/create_objects.fcgi', { object: 'users', values: [{ registration: '1', name: 'A' }] });
+    const userId = (created.body.ids as number[])[0];
+    await h.container.users.appendAccessLog({ event: '6', device_id: '1', user_id: String(userId), time: '1700000000' });
+    const users = (await post('/load_objects.fcgi', { object: 'users' })).body.users as { last_access: string }[];
+    expect(users[0].last_access).toBe('0');
+  });
+});

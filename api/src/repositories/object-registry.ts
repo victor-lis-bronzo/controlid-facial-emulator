@@ -58,7 +58,10 @@ interface DefineOptions {
 /** Build an {@link ObjectDefinition} from a Drizzle table. */
 export function defineObject(table: SQLiteTable, options: DefineOptions = {}): ObjectDefinition {
   const excluded = new Set(options.exclude ?? []);
-  const columns: Record<string, ColumnDefinition> = {};
+  const columns: Record<string, ColumnDefinition> = Object.create(null) as Record<
+    string,
+    ColumnDefinition
+  >;
   for (const [schemaKey, column] of Object.entries(
     getTableColumns(table) as Record<string, SQLiteColumn>,
   )) {
@@ -97,7 +100,8 @@ function keyOf(table: SQLiteTable, column: SQLiteColumn): string {
  * The registry of supported (built-in) object types, keyed by the documented
  * object name. Adding an object is a matter of adding an entry here.
  */
-export const OBJECT_REGISTRY: Record<string, ObjectDefinition> = {
+// Null-prototype map: names like `constructor` / `__proto__` are not objects.
+export const OBJECT_REGISTRY: Record<string, ObjectDefinition> = Object.assign(Object.create(null) as Record<string, ObjectDefinition>, {
   users: defineObject(s.users, { exclude: ['imagePath'] }),
   portals: defineObject(s.portals),
   access_rules: defineObject(s.accessRules),
@@ -147,4 +151,4 @@ export const OBJECT_REGISTRY: Record<string, ObjectDefinition> = {
   contingency_card_access_rules: defineObject(s.contingencyCardAccessRules),
   area_access_rules: defineObject(s.areaAccessRules),
   network_interlocking_rules: defineObject(s.networkInterlockingRules),
-};
+});

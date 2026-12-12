@@ -330,7 +330,7 @@ export const accessLogAccessRules = sqliteTable(
 );
 
 // `portal_id`/`action_id` form the device-assigned composite PK. `action_id`
-// refers to `actions.group_id` (that table's PK), not `actions.id` — Padrão
+// refers to `actions.id` (that table's PK) — Padrão
 // A, no `.references()`, per docs/route-gaps-field-reference.md.
 export const portalActions = sqliteTable(
   'portal_actions',

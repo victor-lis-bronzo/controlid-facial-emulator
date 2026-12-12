@@ -47,6 +47,7 @@ import {
   notLike,
   sql,
 } from 'drizzle-orm';
+import { getTableName } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import type { DrizzleDb } from '../db/connection.js';
 import { CustomObjectSchema, type ObjectMetadata } from './custom-objects.js';
@@ -57,6 +58,11 @@ import {
   type ColumnDefinition,
   type ObjectDefinition,
 } from './object-registry.js';
+
+/** SQL table names backing the built-in objects (never droppable as custom). */
+const BUILT_IN_TABLES = new Set(
+  Object.values(OBJECT_REGISTRY).map((d) => getTableName(d.table)),
+);
 
 /** Comparison operators accepted in a `where` constraint (load_objects docs). */
 const OPERATORS = new Set([
@@ -142,6 +148,7 @@ export class ObjectStore {
     this.custom = new CustomObjectSchema(db, {
       has: (object) => OBJECT_REGISTRY[object] !== undefined,
       hasField: (object, field) => OBJECT_REGISTRY[object]?.columns[field] !== undefined,
+      hasTable: (name) => BUILT_IN_TABLES.has(name),
     });
   }
 
@@ -269,7 +276,9 @@ export class ObjectStore {
     if (col.numeric || col.blob) {
       return false;
     }
-    const t = DOCUMENTED_OBJECTS[object]?.[wire]?.type;
+    const t = Object.hasOwn(DOCUMENTED_OBJECTS, object)
+      ? DOCUMENTED_OBJECTS[object]?.[wire]?.type
+      : undefined;
     return t === 'i' || t === 'l' || t === 'b';
   }
 
