@@ -96,7 +96,17 @@ Implemented for iDFace / iDFace Max (PR for #108, #113, #114, #115): `logout`,
 `export_custom_tables_metadata`, `export_afd`, `export_audit_logs` and
 `report_generate`.
 
-Still documented but not implemented (Route Gaps): `execute_actions.fcgi`
-(door/sec_box/open_collector/catra), `door_state.fcgi`, `gpio_state.fcgi`,
-message-to-screen, network settings, remote access authorization, and the
-push-delivery variant of the exports.
+Implemented as mocked hardware (Phase 2, #117-#121): `execute_actions` (`door`,
+`sec_box`), `doors_state`, `gpio_state`, `io_state`, `led_rgb_refresh`, `buzzer_buzz`,
+`message_to_screen`, `remote_user_authorization`, the custom event messages
+(`identifier.custom_*` / `enable_custom_*`), `alarm_status` (+ the `alarm.*` panic keys),
+`device_rfid_module`, `get_hid_last_card`, `get_wiegand_card_read`, `hid_inject_default_kek`,
+`hid_inject_custom_kek`, `hid_inject_media_key`, `hid_get_key_info`, `hid_set_oid`,
+`hid_get_oid`, `hid_reset_config`, `connection_test`, `ping_test`, `nslookup_test`,
+`get_ac_log`, `get_wpa_log`, `get_wpasupplicant_log`, `get_openvpn_log` and
+`check_port_availability`. The turnstile actions (`catra`, `open_collector`) are out of the
+iDFace / iDFace Max scope and answer `400`.
+
+Still documented but not implemented (Route Gaps): network settings, enrollment
+(biometric / card remote registration), the Monitor notifications other than `door` and
+`dao` / `device_is_alive`, and the push-delivery variant of the exports.

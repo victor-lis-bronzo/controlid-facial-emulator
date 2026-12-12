@@ -149,6 +149,17 @@ token (passed as `?session=<token>`); the token TTL is 3600 seconds.
 | `/get_oem_code.fcgi`, `/set_oem_code.fcgi`, `/set_oem_approved_fw.fcgi`, `/get_oem_downgrade_approved_versions.fcgi` | GET / POST | Yes | OEM code and approved firmware |
 | `/export_object.fcgi`, `/export_objects.fcgi`, `/export_custom_tables_metadata.fcgi` | POST / POST / GET | Yes | CSV exports of stored tables and custom-table schema |
 | `/export_afd.fcgi`, `/export_audit_logs.fcgi`, `/report_generate.fcgi` | POST | Yes | AFD file, audit log text, configurable CSV report |
+| `/execute_actions.fcgi`     | POST       | Yes  | Open the mocked door relay (`door`) or SecBox (`sec_box`); logs the access, emits the `door` notification |
+| `/doors_state.fcgi`         | POST       | Yes  | Open / closed state of the doors (auto-closes after `relayN_timeout`) |
+| `/gpio_state.fcgi`, `/io_state.fcgi` | POST | Yes | State of one GPIO / of every GPIO, relay and SecBox            |
+| `/led_rgb_refresh.fcgi`     | POST       | Yes  | Signal the LED configuration reload (no-op, counted)           |
+| `/buzzer_buzz.fcgi`, `/message_to_screen.fcgi` | POST | Yes | Record the buzzer call / the message on screen          |
+| `/remote_user_authorization.fcgi` | POST | Yes  | Log an access with the given event, show the user name, run the actions |
+| `/alarm_status.fcgi`        | POST       | Yes  | Read the alarm (`active`, `cause`) or silence it (`stop: true`) |
+| `/device_rfid_module.fcgi`, `/get_hid_last_card.fcgi`, `/get_wiegand_card_read.fcgi` | GET | Yes | RFID module type, last HID card, last Wiegand read |
+| `/hid_inject_default_kek.fcgi`, `/hid_inject_custom_kek.fcgi`, `/hid_inject_media_key.fcgi`, `/hid_get_key_info.fcgi`, `/hid_set_oid.fcgi`, `/hid_get_oid.fcgi`, `/hid_reset_config.fcgi` | POST | Yes | HID reader key hierarchy, OIDs and reset (in-memory mock) |
+| `/connection_test.fcgi`, `/ping_test.fcgi`, `/nslookup_test.fcgi`, `/check_port_availability.fcgi` | GET / POST | Yes | Mock diagnostics (no real network I/O) and port-conflict check |
+| `/get_ac_log.fcgi`, `/get_wpa_log.fcgi`, `/get_wpasupplicant_log.fcgi`, `/get_openvpn_log.fcgi` | GET | Yes | Plain-text device logs |
 
 `get_configuration.fcgi` / `set_configuration.fcgi` are driven by a per-model parameter
 catalog (`api/src/shared/config-catalog.ts`): known keys are type/range checked, unknown
@@ -172,6 +183,14 @@ from the Control-iD compatibility surface above.
 | `/api/simulate/denied`        | POST   | Simulate a denied access                                     |
 | `/api/simulate/keep-alive`    | POST   | Force a device keep-alive event                              |
 | `/api/interception`           | GET    | Read the interception log (newest-first; `?limit=<n>`)       |
+| `/api/hardware/state`         | GET    | Snapshot of the mocked hardware: doors, GPIO, screen, buzzer, alarm, HID |
+| `/api/hardware/door-sensor`   | POST   | `{ door, open }`: move a door sensor                         |
+| `/api/hardware/gpio`          | POST   | `{ index, value }`: set an input GPIO (tamper switch, SIP button, expansion inputs) |
+| `/api/hardware/hid-card`      | POST   | Inject the last HID card (`csn`, `pac`, `type`, `bits`, `custom`) |
+| `/api/hardware/wiegand-card`  | POST   | Inject the last Wiegand read (`card_read_value`, `facility_code`, `card_number`, ...) |
+| `/api/hardware/rfid-module`   | POST   | `{ module }`: `mifare`, `ASK` or `HID`                       |
+| `/api/hardware/alarm`         | POST   | `{ cause, user_id? }`: raise an alarm as the matching sensor would |
+| `/api/hardware/connection`    | POST   | `{ connection_result }`: what `connection_test.fcgi` reports |
 
 ---
 
@@ -451,6 +470,73 @@ is called out here so you can distinguish emulated behavior from the reference:
   exports is not implemented (not in the referenced documentation). `report_generate.fcgi`
   does not resolve columns of other objects (they render empty) and `format.format`
   supports `%Y %m %d %H %M %S` on epoch seconds (UTC).
+- **Mocked hardware (Phase 2).** The device state behind `execute_actions`, `doors_state`,
+  `gpio_state`, `io_state`, `buzzer_buzz`, `message_to_screen`, `alarm_status` and the HID
+  endpoints lives in memory (`DeviceHardware`) and starts clean at every process start; it is
+  not reset by `reboot` or `reset_to_factory_default`. The `/api/hardware/*` control endpoints
+  inject what sensors would report (door sensor, tamper, cards, alarm triggers), and
+  `GET /api/hardware/state` shows what the device was asked to do (last screen message and
+  buzzer calls); there is no Debug Console section for them yet.
+  - **`execute_actions`.** Only `door` (`door=N`, the relay must be enabled) and `sec_box`
+    (`id=<uid>` of an enabled `sec_boxs` row, ids up to 2^53-1; `reason` 0-3 optional) are
+    accepted; `catra` and `open_collector` (turnstile-only) and unknown actions return `400`
+    with an `error-description`, validated before any action runs. Each opened door writes an
+    access log whose event follows the documented `reason`: 0 / none = 10, 1 = 7, 2 = 11,
+    3 = 12 (the docs name the reasons and the event list but not the mapping; this is the
+    emulator's reading). Relays close after `relayN_timeout` (default 3000 ms) on the device
+    clock; opening again extends it; `relayN_auto_close` closes it when the injected door
+    sensor opens. The response is empty unless network interlocking rules are enabled, in
+    which case every `sec_box` action answers `allowed` (there is no remote-door state).
+  - **`doors_state`.** Lists enabled relays as `doors` and enabled `sec_boxs` rows as
+    `sec_boxes`; `open` follows the door sensor when `door_sensorN_enabled`, else the relay.
+    With neither, it fails with the documented `{"error":"Fail to retrieve doors states","code":1}`
+    (HTTP 500).
+  - **`door` notification.** `POST <monitor>/door` is sent when a monitor target is configured
+    and the reported door state changes (open, and the auto-close), not awaited by the
+    request; nothing is logged without a target. `access_event_id` and the iDAccess `event`
+    object are never included, and the `secbox` notification is not sent (Monitor phase).
+  - **GPIO / IO.** The pin map is a mock: 0 tamper, 1 SIP button (iDFace) or expansion input 1
+    (Max; 2-3 for the other expansions, enabled by `gpio_extN_mode`), 4-7 relays 1-4, 8
+    speaker. `pin` names, `pullup`, `activation_mode` (1) and `debounce_ms` (50) are fixed;
+    tamper idles at 1. `io_state` is served on both models although the docs list V7 only.
+    SecBox `serial` and `version` are synthetic. `led_rgb_refresh` only counts the call.
+  - **Buzzer / screen / remote authorization.** `buzzer_buzz` requires all three parameters
+    (`timeout` <= 3000) and drives the speaker GPIO for that long. `message_to_screen` keeps
+    the message until `timeout` elapses (0 = until replaced or cleared). There is no
+    identification flow, so `remote_user_authorization` has no pending identification to
+    complete: it logs the access with the given `event` (1-15; 16-18 are iDAccess-only and
+    rejected), shows `user_name` for a mock 3 s, runs the actions without a second log and
+    sends the `dao` notification (when a monitor is configured). The custom event messages
+    (`identifier.custom_*_message` / `enable_custom_*_message`) are plain configuration; the
+    emulator has no identification flow that displays them.
+  - **Alarm.** `alarm_status` without `stop` reads the status (the docs give `stop` a default
+    of `true` but show a parameterless call as a status query); `stop: true` silences it and
+    returns `{}`. Causes 1-5 need an enabled `alarm_zones` row, 6-12 the matching `alarm.*`
+    flag (the `panic_*` keys were added to the catalog with mock default 0); a raised alarm
+    stays until stopped. Automatic triggers: tamper input (9), door sensor opening with the
+    relay closed (7, `forced_access_enabled`), door left open `door_sensor_delay` ms after
+    the relay closes (6; the docs say ms, default 5). `forced_access_debounce`,
+    `door_sensor_alarm_timeout_after_closure`, `panic_finger_delay` and `timed_alarms` have no
+    effect. Transitions write `alarm_logs` (`event` 1 activated, 2 deactivated).
+  - **RFID / HID.** `device_rfid_module` defaults to `mifare` (iDFace) / `HID` (iDFace Max)
+    and can be changed through `/api/hardware/rfid-module`. The HID endpoints are served on
+    both models (docs: V7 only) and are not gated by the module type. Key material is kept
+    in memory only and never returned; the default KEK slot is `03F000`, and an injection through a KEK
+    slot that is empty fails with "Key injection failed". Reader errors return `400` with an
+    `error-description`. `hid_reset_config` reports `running` on the call that starts it and
+    `done` on the next one; a raw `.orco` body also starts it; a reset wipes keys and OIDs.
+    Reading an OID that was never written fails with "OID not found" (a real reader knows
+    its factory OIDs). `get_hid_last_card` / `get_wiegand_card_read` return empty values until
+    a card is injected.
+  - **Diagnostics never touch the network.** `ping_test`, `nslookup_test` and
+    `connection_test` return fixed, plausible output (every host resolves to `203.0.113.10`,
+    four replies, 0% loss) and perform no ping, DNS query or socket connection: the host
+    name is caller-chosen, so a real probe would be an SSRF vector. `connection_test`
+    reports `true` unless changed through `/api/hardware/connection`. `get_ac_log` is the
+    audit log as text; the WPA logs are fixed text; `get_openvpn_log` always returns the
+    documented "no log file" error (400), since no VPN client runs. `check_port_availability`
+    checks WEB (80, 443), RTSP (`onvif.rtsp_port`), SIP (`pjsip.server_port`), SIP Outbound
+    (`pjsip.server_outbound_port` + range) and ONVIF (`onvif.onvif_port`, 8080), in that order.
 
 ---
 
