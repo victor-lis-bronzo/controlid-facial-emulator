@@ -63,6 +63,7 @@ The emulator provides high-fidelity API endpoints matching the Control-iD specif
 - **Export & reports**: `/export_object.fcgi`, `/export_objects.fcgi`, `/export_custom_tables_metadata.fcgi`, `/export_afd.fcgi`, `/export_audit_logs.fcgi`, `/report_generate.fcgi`
 - **Object Management**: `/create_objects.fcgi`, `/load_objects.fcgi`, `/modify_objects.fcgi`, `/destroy_objects.fcgi`
 - **User Actions**: `/user_get_image.fcgi`, `/new_user_identified.fcgi`
+- **Mocked hardware**: `/execute_actions.fcgi`, `/doors_state.fcgi`, `/gpio_state.fcgi`, `/io_state.fcgi`, `/led_rgb_refresh.fcgi`, `/buzzer_buzz.fcgi`, `/message_to_screen.fcgi`, `/remote_user_authorization.fcgi`, `/alarm_status.fcgi`, the RFID / HID endpoints and the diagnostics (`ping_test`, `nslookup_test`, `connection_test`, `get_*_log`, `check_port_availability`). All state lives in the in-memory `DeviceHardware` module (`api/src/services/device-hardware.ts`) and is injectable through `/api/hardware/*`.
 
 **Sources:**
 - `api/src/routes/fcgi/`
@@ -78,9 +79,16 @@ Outbound webhooks (Monitor mechanism) are dispatched to a configured push target
 - `api/src/services/push-engine.ts` (PushEngine dispatch and retry logic)
 - `README.md` (Lines 151-170)
 
+### 4b. Mocked Hardware
+`DeviceHardware` is the single owner of the emulated physical state: relays/doors (auto-close after `relayN_timeout` on the injected device clock), door sensors, GPIO inputs, the screen message, the buzzer, the HID reader (`HidReader`: keys, OIDs, last card) and the alarm. Opening a door writes the access log, and emits the `door` monitor notification when a monitor target is configured (fire-and-forget). Alarm transitions write `alarm_logs`. `DiagnosticsService` returns fixed mock output and never performs network I/O. Nothing here is persisted.
+
+**Sources:**
+- `api/src/services/device-hardware.ts`, `api/src/services/hid-reader.ts`, `api/src/services/diagnostics-service.ts`
+- `api/src/routes/fcgi/hardware-routes.ts`, `api/src/routes/control-panel/hardware-control-routes.ts`
+
 ### 5. Control-Panel API & Interception Logger
 The backend exposes a control-panel API (`/api/identities`, `/api/simulate/*`,
-`/api/interception`) to simulate access events (Authorized, Denied, Keep-alive) and inspect
+`/api/interception`, `/api/hardware/*`) to simulate access events (Authorized, Denied, Keep-alive) and inspect
 the interception log of inbound requests and outbound webhooks. These endpoints are called
 directly (e.g. via `curl`) today — the WebGUI does not currently expose a UI for them; see
 [WebGUI](../README.md#webgui) in the README.

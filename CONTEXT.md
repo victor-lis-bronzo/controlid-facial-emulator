@@ -74,3 +74,15 @@ _Avoid_: Settings, Metadata
 **Config Catalog**:
 Tabela única de dados (`shared/config-catalog.ts`) que define módulo, chave, tipo, padrão, faixa e modelos (iDFace / iDFace Max) de cada parâmetro de `get_configuration` / `set_configuration`. Padrões marcados `mock` quando a documentação não os informa.
 _Avoid_: Config schema, Settings list
+
+**Device Hardware**:
+O estado mockado do hardware físico do dispositivo (relés/portas com fechamento automático, sensores de porta, GPIOs, mensagem na tela, buzzer, leitor HID e alarme), mantido em memória por um único módulo (`DeviceHardware`) que tanto os endpoints `.fcgi` de ação quanto a API do painel (`/api/hardware/*`) leem e alteram. Nunca é persistido nem realiza I/O de rede ou de hardware reais.
+_Avoid_: Hardware layer, Device simulator
+
+**Door state**:
+Estado aberto/fechado de uma porta como o dispositivo o reporta: o do sensor de porta quando `door_sensorN_enabled`, senão o do relé. Um relé aberto por `execute_actions` fecha sozinho após `relayN_timeout`, segundo o Device Clock.
+_Avoid_: Relay state (o relé é só uma das fontes)
+
+**Alarm cause**:
+Código `cause` (1–12 na linha iDFace) que `alarm_status.fcgi` e `alarm_logs` informam para a ativação do alarme: zonas 1–5, porta aberta (6), arrombamento (7), dedo de pânico (8), violação (9), cartão de pânico (10), senha de pânico (11), PIN de pânico (12).
+_Avoid_: Alarm type, Alarm reason

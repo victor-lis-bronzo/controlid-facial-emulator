@@ -309,6 +309,11 @@ const ALARM: ParamSpec[] = [
   alarm.flag('device_violation_enabled', 0),
   alarm.int('door_sensor_alarm_timeout_after_closure', 0, { min: 0 }),
   alarm.int('forced_access_debounce', 2, { min: 0 }),
+  alarm.flag('panic_card_enabled', 0),
+  alarm.int('panic_finger_delay', 1, { min: 0 }),
+  alarm.flag('panic_finger_enabled', 0),
+  alarm.flag('panic_password_enabled', 0),
+  alarm.flag('panic_pin_enabled', 0),
 ];
 
 const identifier = mod('identifier');

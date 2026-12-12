@@ -38,6 +38,8 @@ import { registerObjectRoutes } from '../routes/fcgi/object-routes.js';
 import { registerExportRoutes } from '../routes/fcgi/export-routes.js';
 import { registerSystemRoutes } from '../routes/fcgi/system-routes.js';
 import { registerSchemaRoutes } from '../routes/fcgi/schema-routes.js';
+import { registerHardwareRoutes } from '../routes/fcgi/hardware-routes.js';
+import { registerHardwareControlRoutes } from '../routes/control-panel/hardware-control-routes.js';
 import { registerControlPanelRoutes } from '../routes/control-panel/control-panel-routes.js';
 import { redactBody } from '../services/redaction.js';
 import { registerInterceptionRoutes } from '../routes/interception/interception-routes.js';
@@ -116,6 +118,33 @@ const KNOWN_FCGI_ROUTES: Record<string, ReadonlyArray<'GET' | 'POST'>> = {
   '/user_set_image.fcgi': ['POST'],
   '/user_destroy_image.fcgi': ['POST'],
   '/new_user_identified.fcgi': ['POST'],
+  '/execute_actions.fcgi': ['POST'],
+  '/doors_state.fcgi': ['POST'],
+  '/gpio_state.fcgi': ['POST'],
+  '/io_state.fcgi': ['POST'],
+  '/led_rgb_refresh.fcgi': ['POST'],
+  '/buzzer_buzz.fcgi': ['POST'],
+  '/message_to_screen.fcgi': ['POST'],
+  '/remote_user_authorization.fcgi': ['POST'],
+  '/alarm_status.fcgi': ['POST'],
+  '/device_rfid_module.fcgi': ['GET'],
+  '/get_hid_last_card.fcgi': ['GET'],
+  '/get_wiegand_card_read.fcgi': ['GET'],
+  '/hid_inject_default_kek.fcgi': ['POST'],
+  '/hid_inject_custom_kek.fcgi': ['POST'],
+  '/hid_inject_media_key.fcgi': ['POST'],
+  '/hid_get_key_info.fcgi': ['POST'],
+  '/hid_set_oid.fcgi': ['POST'],
+  '/hid_get_oid.fcgi': ['POST'],
+  '/hid_reset_config.fcgi': ['POST'],
+  '/connection_test.fcgi': ['GET'],
+  '/ping_test.fcgi': ['POST'],
+  '/nslookup_test.fcgi': ['POST'],
+  '/get_ac_log.fcgi': ['GET'],
+  '/get_wpa_log.fcgi': ['GET'],
+  '/get_wpasupplicant_log.fcgi': ['GET'],
+  '/get_openvpn_log.fcgi': ['GET'],
+  '/check_port_availability.fcgi': ['POST'],
 };
 
 /**
@@ -155,6 +184,11 @@ export async function buildApp(
   options: BuildAppOptions = {},
 ): Promise<FastifyInstance> {
   const app = Fastify({ logger: options.logger ?? false });
+
+  // Cancel the mocked hardware's real-time timers on shutdown.
+  app.addHook('onClose', async () => {
+    container.hardware.dispose();
+  });
 
   // --- Global plugins ---
   // Multipart capped at 5 MB / single file (Req 3.3).
@@ -256,7 +290,9 @@ export async function buildApp(
   registerSchemaRoutes(app, container, requireSession);
   registerSystemRoutes(app, container, requireSession);
   registerExportRoutes(app, container, requireSession);
+  registerHardwareRoutes(app, container, requireSession);
   registerControlPanelRoutes(app, container);
+  registerHardwareControlRoutes(app, container);
   registerInterceptionRoutes(app, container);
 
   // --- 405 for known .fcgi paths called with an unsupported method (Req 1.6). ---

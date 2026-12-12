@@ -109,7 +109,8 @@ export interface DoorNotification {
     id: number;
     open: boolean;
   };
-  access_event_id: number;
+  /** Present only when `monitor.inform_access_event_id` is 1 (never sent by the emulator). */
+  access_event_id?: number;
   device_id: number;
   time: number;
 }
