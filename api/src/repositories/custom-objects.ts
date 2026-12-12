@@ -284,8 +284,8 @@ export class CustomObjectSchema {
     const seen = new Set<string>();
     const parsed = (fieldsInput as FieldInput[]).map((f) => {
       const p = this.parseField(f, { forAdd: true });
-      if (seen.has(p.column_name)) {
-        fail(`Duplicate column_name '${p.column_name}'.`, 'column_name');
+      if (p.column_name === 'id' || seen.has(p.column_name)) {
+        fail(`Duplicate or reserved column_name '${p.column_name}'.`, 'column_name');
       }
       seen.add(p.column_name);
       return p;
