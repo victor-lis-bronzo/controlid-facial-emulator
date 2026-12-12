@@ -29,6 +29,13 @@ const SENSITIVE_PATHS = new Set([
 /** Configuration modules whose secret-like keys are scrubbed in `set_configuration`. */
 const SECRET_MODULES = new Set(['onvif', 'pjsip', 'push_server', 'monitor', 'online_client']);
 
+/**
+ * Remote-enrollment credentials: the `pin` / `password` monitor notifications
+ * (outbound, the path is the target URL or the bare endpoint) and the control
+ * panel call that injects the captured credential carry it in `value`.
+ */
+const CREDENTIAL_VALUE_PATH = /((^|\/)(pin|password)|^\/api\/enrollment\/complete)$/;
+
 function scrub(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(scrub);
@@ -46,6 +53,20 @@ function scrub(value: unknown): unknown {
 
 /** Return `body` with secrets removed when `path` is one that can carry them. */
 export function redactBody(path: string, body: string): string {
+  if (body !== '' && CREDENTIAL_VALUE_PATH.test(path)) {
+    try {
+      const parsed = JSON.parse(body) as unknown;
+      if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const record = parsed as Record<string, unknown>;
+        return Object.hasOwn(record, 'value') ?
+            JSON.stringify({ ...record, value: REDACTED })
+          : body;
+      }
+      return body;
+    } catch {
+      return REDACTED;
+    }
+  }
   const sensitive = SENSITIVE_PATHS.has(path);
   const config = path === '/set_configuration.fcgi';
   if (body === '' || (!sensitive && !config)) {

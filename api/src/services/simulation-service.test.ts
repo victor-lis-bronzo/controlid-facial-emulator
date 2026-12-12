@@ -28,6 +28,8 @@ import { ConfigService } from './config-service.js';
 import { InterceptionLogger } from './interception-logger.js';
 import { PushEngine, type HttpPostFn, type SleepFn } from './push-engine.js';
 import { UserRepository } from '../repositories/user-repository.js';
+import { ObjectStore } from '../repositories/object-store.js';
+import { MonitorNotifier } from './monitor-notifier.js';
 import { SimulationService, SimulationError } from './simulation-service.js';
 import type { DaoNotification, DeviceIsAliveNotification } from '../shared/index.js';
 
@@ -58,7 +60,7 @@ function freshHarness(httpPost?: HttpPostFn, now?: () => number): Harness {
   const db = createDb({ mode: 'ephemeral' });
   const config = new ConfigService(db);
   const logger = new InterceptionLogger(db);
-  const userRepo = new UserRepository(db);
+  const clock = now ?? Date.now;
 
   const posts: { url: string; body: string }[] = [];
   const client = vi.fn<HttpPostFn>(
@@ -76,7 +78,20 @@ function freshHarness(httpPost?: HttpPostFn, now?: () => number): Harness {
     sleep: noopSleep,
   });
 
+  // The object store reports the `dao` of every access log through the notifier.
+  const notifier = new MonitorNotifier({
+    push: pushEngine,
+    config,
+    deviceId: DEVICE_ID,
+    now: clock,
+    photo: () => Buffer.alloc(0),
+  });
+  const store = new ObjectStore(db, (changes) => {
+    notifier.dao(changes);
+  });
+  const userRepo = new UserRepository(db, undefined as never, clock, store);
   const service = new SimulationService({
+    notifier,
     pushEngine,
     users: userRepo,
     deviceId: DEVICE_ID,

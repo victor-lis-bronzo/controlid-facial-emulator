@@ -52,8 +52,8 @@ export interface DaoObjectChange {
   object: string;
   /** The kind of change, e.g. `"inserted"`, `"updated"`, `"deleted"`. */
   type: string;
-  /** The changed record's values (an access-log record for `access_logs`). */
-  values: AccessLogRecord;
+  /** The changed record's values (an access-log record for `access_logs`; wire strings for any table). */
+  values: AccessLogRecord | Record<string, string>;
 }
 
 /**
@@ -115,6 +115,38 @@ export interface DoorNotification {
   time: number;
 }
 
+/** `usb_drive` notification: an audit-log entry of the `usb` category. */
+export interface UsbDriveNotification {
+  usb_drive: { event: string };
+  device_id: number;
+  time: number;
+}
+
+/** `sip_call` notification: a SIP intercom call was placed (no specific fields). */
+export interface SipCallNotification {
+  device_id: number;
+  time: number;
+}
+
+/** `access_photo` notification: an identification event plus the photo taken (JPEG, Base64). */
+export interface AccessPhotoNotification {
+  device_id: string;
+  time: string;
+  portal_id: string;
+  identifier_id: string;
+  event: string;
+  user_id: string;
+  access_photo: string;
+}
+
+/** Remote-enrollment result notifications (`user_image`, `face_template`, `card`, `pin`, `password`, `template`). */
+export interface EnrollmentNotification {
+  user_id: number;
+  device_id: number;
+  time: number;
+  [field: string]: string | number;
+}
+
 /**
  * Union of all supported outbound webhook payloads dispatched by the Push
  * Engine.
@@ -123,4 +155,8 @@ export type WebhookNotification =
   | DaoNotification
   | DeviceIsAliveNotification
   | OperationModeNotification
-  | DoorNotification;
+  | DoorNotification
+  | UsbDriveNotification
+  | SipCallNotification
+  | AccessPhotoNotification
+  | EnrollmentNotification;

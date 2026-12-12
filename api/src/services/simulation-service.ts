@@ -26,11 +26,10 @@
  * grounded payloads; it performs no HTTP-framework work.
  */
 import type { PushEngine } from './push-engine.js';
+import type { MonitorNotifier } from './monitor-notifier.js';
 import type { UserRepository } from '../repositories/user-repository.js';
 import {
   ACCESS_EVENT,
-  type AccessLogRecord,
-  type DaoNotification,
   type DeviceIsAliveNotification,
   type PushOutcome,
 } from '../shared/index.js';
@@ -51,8 +50,14 @@ export class SimulationError extends Error {
 
 /** Dependencies required to construct a {@link SimulationService}. */
 export interface SimulationServiceDeps {
-  /** The push engine used to dispatch webhooks. */
-  pushEngine: PushEngine;
+  /**
+   * The monitor notifier. The `dao` of a simulated access log is reported by the
+   * object store behind {@link UserRepository.appendAccessLog}; the notifier
+   * hands the push outcome back so it can be shown in the Debug Console.
+   */
+  notifier: Pick<MonitorNotifier, 'capture' | 'accessPhoto'>;
+  /** The push engine used for the `device_is_alive` keep-alive. */
+  pushEngine: Pick<PushEngine, 'dispatch'>;
   /** Repository used to validate identities and append access logs. */
   users: UserRepository;
   /** Synthetic device id used in payloads (numeric at the envelope level). */
@@ -62,12 +67,14 @@ export interface SimulationServiceDeps {
 }
 
 export class SimulationService {
-  private readonly pushEngine: PushEngine;
+  private readonly notifier: Pick<MonitorNotifier, 'capture' | 'accessPhoto'>;
+  private readonly pushEngine: Pick<PushEngine, 'dispatch'>;
   private readonly users: UserRepository;
   private readonly deviceId: number;
   private readonly now: () => number;
 
   public constructor(deps: SimulationServiceDeps) {
+    this.notifier = deps.notifier;
     this.pushEngine = deps.pushEngine;
     this.users = deps.users;
     this.deviceId = deps.deviceId;
@@ -99,13 +106,11 @@ export class SimulationService {
       );
     }
 
-    const record = await this.users.appendAccessLog({
+    return this.record({
       event: String(ACCESS_EVENT.granted),
       device_id: String(this.deviceId),
       user_id: String(userId),
     });
-
-    return this.pushEngine.dispatch('dao', this.buildDaoNotification(record));
   }
 
   /**
@@ -114,13 +119,11 @@ export class SimulationService {
    * dispatches it to `dao`. Returns the resulting {@link PushOutcome}.
    */
   public async simulateDenied(): Promise<PushOutcome> {
-    const record = await this.users.appendAccessLog({
+    return this.record({
       event: String(ACCESS_EVENT.denied),
       device_id: String(this.deviceId),
       user_id: '0',
     });
-
-    return this.pushEngine.dispatch('dao', this.buildDaoNotification(record));
   }
 
   /**
@@ -139,20 +142,18 @@ export class SimulationService {
   }
 
   /**
-   * Build a `dao` webhook envelope carrying a single inserted `access_logs`
-   * record. The nested `values.device_id` is a string (device wire shape) while
-   * the envelope-level `device_id` is numeric.
+   * Append the access log (the object store reports the `dao` notification) and
+   * return the outcome of that push; an identification also sends the
+   * `access_photo` when enabled. When nothing was dispatched (no outcome) the
+   * result is the documented `no_target` failure.
    */
-  private buildDaoNotification(record: AccessLogRecord): DaoNotification {
-    return {
-      object_changes: [
-        {
-          object: 'access_logs',
-          type: 'inserted',
-          values: record,
-        },
-      ],
-      device_id: this.deviceId,
-    };
+  private async record(entry: Parameters<UserRepository['appendAccessLog']>[0]): Promise<PushOutcome> {
+    const { outcomes } = await this.notifier.capture(async () => {
+      const record = await this.users.appendAccessLog(entry);
+      this.notifier.accessPhoto(record);
+    });
+    return (
+      outcomes[0] ?? { success: false, target: null, attempts: 0, failureCategory: 'no_target' }
+    );
   }
 }

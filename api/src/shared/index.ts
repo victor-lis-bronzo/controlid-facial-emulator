@@ -32,6 +32,10 @@ export type {
   DeviceIsAliveNotification,
   OperationModeNotification,
   DoorNotification,
+  UsbDriveNotification,
+  SipCallNotification,
+  AccessPhotoNotification,
+  EnrollmentNotification,
   WebhookNotification,
 } from './push-types.js';
 

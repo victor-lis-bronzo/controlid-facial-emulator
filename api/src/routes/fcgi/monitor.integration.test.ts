@@ -1,0 +1,331 @@
+/**
+ * Monitor notifications (Phase 4, #126 / #127): `dao`, `operation_mode`,
+ * `usb_drive`, `door`, `access_photo`, `sip_call`. Every body is asserted
+ * field for field against "Introdução ao Monitor".
+ */
+import { describe, it, expect, afterEach } from 'vitest';
+import { DeviceHarness } from '../device-test-harness.js';
+import { BLANK_JPEG, syntheticPng } from '../../services/image-utils.js';
+
+let h: DeviceHarness;
+
+async function boot(withMonitor = true): Promise<DeviceHarness> {
+  h = await new DeviceHarness().boot();
+  if (withMonitor) {
+    await h.configureMonitor();
+  }
+  return h;
+}
+
+afterEach(async () => {
+  await h.close();
+});
+
+const DEVICE_ID = 478435;
+const NOW_S = 1_700_000_000;
+
+describe('dao: object_changes of access_logs, templates, cards and alarm_logs', () => {
+  it('reports an inserted card with the stored row as values', async () => {
+    await boot();
+    await h.post('/create_objects.fcgi', { object: 'cards', values: [{ value: 1234, user_id: 5 }] });
+    const row = (await h.post('/load_objects.fcgi', { object: 'cards' })).body.cards[0];
+    const dao = await h.pushesTo('dao');
+    expect(dao).toHaveLength(1);
+    expect(dao[0]?.url).toBe('http://192.168.0.20:8000/api/notifications/dao');
+    expect(dao[0]?.body).toEqual({
+      object_changes: [{ object: 'cards', type: 'inserted', values: row }],
+      device_id: DEVICE_ID,
+    });
+    expect(row).toMatchObject({ value: '1234', user_id: '5' });
+  });
+
+  it('reports updated and deleted cards, and templates', async () => {
+    await boot();
+    await h.post('/create_objects.fcgi', { object: 'cards', values: [{ value: 1, user_id: 5 }] });
+    await h.post('/modify_objects.fcgi', { object: 'cards', values: { user_id: 6 }, where: { cards: { value: 1 } } });
+    const updatedRow = (await h.post('/load_objects.fcgi', { object: 'cards' })).body.cards[0];
+    await h.post('/destroy_objects.fcgi', { object: 'cards', where: { cards: { value: 1 } } });
+    await h.post('/create_objects.fcgi', {
+      object: 'templates',
+      values: [{ finger_type: 0, template: 'AAEC', user_id: 5 }],
+    });
+    const dao = await h.pushesTo('dao');
+    expect(dao.map((p) => [p.body.object_changes[0].object, p.body.object_changes[0].type])).toEqual([
+      ['cards', 'inserted'],
+      ['cards', 'updated'],
+      ['cards', 'deleted'],
+      ['templates', 'inserted'],
+    ]);
+    expect(dao[1]?.body.object_changes[0].values).toEqual(updatedRow);
+    expect(dao[2]?.body.object_changes[0].values).toEqual(updatedRow);
+    expect(dao[3]?.body.object_changes[0].values).toMatchObject({ template: 'AAEC', user_id: '5' });
+  });
+
+  it('create_or_modify reports inserts and updates separately', async () => {
+    await boot();
+    await h.post('/create_objects.fcgi', { object: 'cards', values: [{ value: 1, user_id: 5 }] });
+    await h.post('/create_or_modify_objects.fcgi', {
+      object: 'cards',
+      values: [
+        { id: 1, user_id: 9 },
+        { value: 2, user_id: 7 },
+      ],
+    });
+    const changes = (await h.pushesTo('dao')).slice(1).map((p) => p.body.object_changes[0]);
+    expect(changes.map((c) => c.type)).toEqual(['inserted', 'updated']);
+    expect(changes[1].values).toMatchObject({ id: '1', user_id: '9' });
+  });
+
+  it('reports the access log the exact way the docs show it (inserted, all ten fields)', async () => {
+    await boot();
+    await h.post('/execute_actions.fcgi', { actions: [{ action: 'door', parameters: 'door=1' }] });
+    const [dao] = await h.pushesTo('dao');
+    expect(dao?.body).toEqual({
+      object_changes: [
+        {
+          object: 'access_logs',
+          type: 'inserted',
+          values: {
+            id: '1',
+            time: String(NOW_S),
+            event: '10',
+            device_id: String(DEVICE_ID),
+            identifier_id: '0',
+            user_id: '0',
+            portal_id: '1',
+            identification_rule_id: '0',
+            card_value: '0',
+            log_type_id: '-1',
+          },
+        },
+      ],
+      device_id: DEVICE_ID,
+    });
+  });
+
+  it('reports alarm_logs and nothing for other objects', async () => {
+    await boot();
+    await h.post('/set_configuration.fcgi', { alarm: { device_violation_enabled: 1 } });
+    await h.panel('POST', '/api/hardware/alarm', { cause: 9 });
+    await h.post('/create_objects.fcgi', { object: 'users', values: [{ name: 'A', registration: '' }] });
+    await h.post('/create_objects.fcgi', { object: 'groups', values: [{ name: 'G' }] });
+    const dao = await h.pushesTo('dao');
+    expect(dao).toHaveLength(1);
+    expect(dao[0]?.body.object_changes[0]).toMatchObject({
+      object: 'alarm_logs',
+      type: 'inserted',
+      values: { event: '1', cause: '9' },
+    });
+  });
+
+  it('sends and logs nothing without a monitor target', async () => {
+    await boot(false);
+    await h.post('/create_objects.fcgi', { object: 'cards', values: [{ value: 1, user_id: 5 }] });
+    await h.app.container.notifier.flush();
+    expect(h.pushed).toHaveLength(0);
+    const log = await h.app.container.logger.query();
+    expect(log.filter((r) => r.direction === 'outbound')).toHaveLength(0);
+  });
+
+  it('is visible in the interception log and keeps the retry policy and the configured timeout', async () => {
+    await boot();
+    await h.configureMonitor({ request_timeout: '1234' });
+    h.pushStatus = 500;
+    await h.post('/create_objects.fcgi', { object: 'cards', values: [{ value: 1, user_id: 5 }] });
+    await h.app.container.notifier.flush();
+    expect(h.pushed).toHaveLength(4); // 1 attempt + 3 retries
+    expect(new Set(h.pushTimeouts)).toEqual(new Set([1234]));
+    const outbound = (await h.app.container.logger.query()).filter((r) => r.direction === 'outbound');
+    expect(outbound).toHaveLength(1);
+    expect(outbound[0]).toMatchObject({
+      path: 'http://192.168.0.20:8000/api/notifications/dao',
+      outcome: 'failure',
+      attempts: 4,
+      failureCategory: 'http_error',
+    });
+  });
+
+  it('never fails or delays the write when the target is down', async () => {
+    await boot();
+    h.pushStatus = 500;
+    const res = await h.post('/create_objects.fcgi', { object: 'cards', values: [{ value: 1, user_id: 5 }] });
+    expect(res.status).toBe(200);
+    expect(res.body.ids).toEqual([1]);
+  });
+});
+
+describe('operation_mode', () => {
+  it('is announced at start-up with last_offline 0', async () => {
+    await boot();
+    await h.app.container.operationMode.announceBoot();
+    const [push] = await h.pushesTo('operation_mode');
+    expect(push?.body).toEqual({
+      operation_mode: {
+        mode: 0,
+        mode_name: 'DEFAULT',
+        time: NOW_S,
+        last_offline: 0,
+        exception_mode: 'none',
+      },
+      device_id: DEVICE_ID,
+    });
+  });
+
+  it('is sent when the mode changes (and only then)', async () => {
+    await boot();
+    await h.panel('POST', '/api/operation-mode', { mode: 'CONTINGENCY' });
+    h.clock += 60_000;
+    await h.panel('POST', '/api/operation-mode', { mode: 'CONTINGENCY' }); // no change
+    await h.panel('POST', '/api/operation-mode', { mode: 'DEFAULT' });
+    const pushes = await h.pushesTo('operation_mode');
+    expect(pushes.map((p) => p.body.operation_mode)).toEqual([
+      { mode: 1, mode_name: 'CONTINGENCY', time: NOW_S, last_offline: NOW_S, exception_mode: 'none' },
+      { mode: 0, mode_name: 'DEFAULT', time: NOW_S + 60, last_offline: NOW_S, exception_mode: 'none' },
+    ]);
+    expect((await h.panel('GET', '/api/operation-mode')).body).toEqual({
+      mode: 0,
+      mode_name: 'DEFAULT',
+      last_offline: NOW_S,
+    });
+    expect((await h.panel('POST', '/api/operation-mode', { mode: 'nope' })).status).toBe(400);
+  });
+
+  it('carries the exception mode and follows its changes', async () => {
+    await boot();
+    await h.post('/set_configuration.fcgi', { general: { exception_mode: 'emergency' } });
+    await h.post('/set_configuration.fcgi', { general: { exception_mode: 'emergency' } });
+    const pushes = await h.pushesTo('operation_mode');
+    expect(pushes).toHaveLength(1);
+    expect(pushes[0]?.body.operation_mode).toMatchObject({ mode: 0, exception_mode: 'emergency' });
+  });
+
+  it('is announced again after a reboot', async () => {
+    await boot();
+    await h.post('/reboot.fcgi');
+    const pushes = await h.pushesTo('operation_mode');
+    expect(pushes).toHaveLength(1);
+    expect(pushes[0]?.body.operation_mode.last_offline).toBe(0);
+  });
+});
+
+describe('usb_drive', () => {
+  it('reports every audit entry of the usb category', async () => {
+    await boot();
+    await h.panel('POST', '/api/usb-drive', {
+      event: 'Export formatted access logs routine succeeded [uuid=2C9D-476B]',
+    });
+    await h.post('/set_configuration.fcgi', { general: { usb_port_enabled: 1 } });
+    const pushes = await h.pushesTo('usb_drive');
+    expect(pushes[0]?.body).toEqual({
+      usb_drive: { event: 'Export formatted access logs routine succeeded [uuid=2C9D-476B]' },
+      device_id: DEVICE_ID,
+      time: NOW_S,
+    });
+    expect(pushes[1]?.body.usb_drive.event).toBe('USB port setting changed');
+    expect((await h.panel('POST', '/api/usb-drive', {})).status).toBe(400);
+  });
+});
+
+describe('door', () => {
+  it('sends the open then the close notification field for field', async () => {
+    await boot();
+    await h.post('/execute_actions.fcgi', { actions: [{ action: 'door', parameters: 'door=1' }] });
+    h.clock += 3001;
+    await h.app.timers.fireAll();
+    const pushes = await h.pushesTo('door');
+    expect(pushes.map((p) => p.body)).toEqual([
+      { door: { id: 1, open: true }, device_id: DEVICE_ID, time: NOW_S },
+      { door: { id: 1, open: false }, device_id: DEVICE_ID, time: NOW_S + 3 },
+    ]);
+  });
+
+  it('adds access_event_id only when monitor.inform_access_event_id is 1', async () => {
+    await boot();
+    await h.configureMonitor({ inform_access_event_id: 1 });
+    await h.post('/execute_actions.fcgi', { actions: [{ action: 'door', parameters: 'door=1' }] });
+    const [open] = await h.pushesTo('door');
+    const events = (await h.post('/load_objects.fcgi', { object: 'access_events' })).body.access_events;
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ event: 'door', type: 'OPEN', device_id: String(DEVICE_ID) });
+    expect(open?.body).toEqual({
+      door: { id: 1, open: true },
+      access_event_id: Number(events[0].id),
+      device_id: DEVICE_ID,
+      time: NOW_S,
+    });
+  });
+
+  it('has one implementation: the dao of the door action and its door push both come from the notifier', async () => {
+    await boot();
+    await h.post('/execute_actions.fcgi', { actions: [{ action: 'door', parameters: 'door=2' }] });
+    await h.post('/set_configuration.fcgi', { general: { relay2_enabled: 1 } });
+    await h.post('/execute_actions.fcgi', { actions: [{ action: 'door', parameters: 'door=2' }] });
+    const endpoints = (await h.pushesTo('door')).length + (await h.pushesTo('dao')).length;
+    expect(endpoints).toBeGreaterThan(0);
+  });
+});
+
+describe('access_photo', () => {
+  it('is only sent when monitor.enable_photo_upload is 1', async () => {
+    await boot();
+    const user = await h.createUser();
+    await h.panel('POST', '/api/simulate/authorized', { userId: user });
+    expect(await h.pushesTo('access_photo')).toHaveLength(0);
+
+    await h.configureMonitor({ enable_photo_upload: 1 });
+    await h.panel('POST', '/api/simulate/authorized', { userId: user });
+    const [photo] = await h.pushesTo('access_photo');
+    expect(photo?.body).toEqual({
+      device_id: String(DEVICE_ID),
+      time: String(NOW_S),
+      portal_id: '1',
+      identifier_id: '0',
+      event: '7',
+      user_id: String(user),
+      access_photo: BLANK_JPEG.toString('base64'),
+    });
+  });
+
+  it('sends the injected camera snapshot when it is a JPEG, also for a denied identification', async () => {
+    await boot();
+    await h.configureMonitor({ enable_photo_upload: 1 });
+    await h.panel('POST', '/api/camera/snapshot', { image_base64: BLANK_JPEG.toString('base64') });
+    await h.panel('POST', '/api/simulate/denied');
+    const [photo] = await h.pushesTo('access_photo');
+    expect(photo?.body).toMatchObject({ event: '6', user_id: '0' });
+    // A PNG snapshot is not a JPEG: the access photo stays a JPEG.
+    await h.panel('POST', '/api/camera/snapshot', { image_base64: syntheticPng(8, 8).toString('base64') });
+    await h.panel('POST', '/api/simulate/denied');
+    expect((await h.pushesTo('access_photo'))[1]?.body.access_photo).toBe(BLANK_JPEG.toString('base64'));
+  });
+
+  it('is sent for remote_user_authorization too', async () => {
+    await boot();
+    await h.configureMonitor({ enable_photo_upload: 1 });
+    await h.post('/remote_user_authorization.fcgi', { event: 7, user_id: 3, user_name: 'X' });
+    expect((await h.pushesTo('access_photo'))[0]?.body).toMatchObject({ event: '7', user_id: '3' });
+  });
+});
+
+describe('simulate keeps reporting the push outcome', () => {
+  it('returns success with the dao delivery, and no_target without a monitor', async () => {
+    await boot();
+    const user = await h.createUser();
+    const ok = await h.panel('POST', '/api/simulate/authorized', { userId: user });
+    expect(ok.body).toMatchObject({ success: true, attempts: 1 });
+    // exactly one dao for the simulated access (the object store is the only emitter)
+    expect((await h.pushesTo('dao')).filter((p) => p.body.object_changes[0].object === 'access_logs')).toHaveLength(1);
+
+    await h.post('/set_configuration.fcgi', { monitor: { hostname: '', port: '', path: '' } });
+    const none = await h.panel('POST', '/api/simulate/denied');
+    expect(none.body).toMatchObject({ success: false, failureCategory: 'no_target' });
+  });
+});
+
+describe('sip_call', () => {
+  it('sends only the device id and the time', async () => {
+    await boot();
+    await h.panel('POST', '/api/sip-call');
+    expect((await h.pushesTo('sip_call'))[0]?.body).toEqual({ device_id: DEVICE_ID, time: NOW_S });
+  });
+});

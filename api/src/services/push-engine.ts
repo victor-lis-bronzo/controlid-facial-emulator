@@ -31,6 +31,7 @@
  */
 import { request } from 'undici';
 import type { ConfigService } from './config-service.js';
+import { redactBody } from './redaction.js';
 import type { InterceptionLogger } from './interception-logger.js';
 import type { PushFailureCategory, PushOutcome } from '../shared/index.js';
 
@@ -120,7 +121,10 @@ const defaultSleep: SleepFn = (ms) =>
   });
 
 export class PushEngine {
-  /** Per-request timeout in milliseconds (Req 5.6). */
+  /**
+   * Fallback per-request timeout in milliseconds (Req 5.6), used when
+   * `monitor.request_timeout` is not a positive integer.
+   */
   public readonly timeoutMs = 10_000;
 
   /** Maximum retries after the first attempt — up to 4 attempts total (Req 5.7). */
@@ -178,13 +182,15 @@ export class PushEngine {
   ): Promise<PushOutcome> {
     const target = await this.resolvePushTarget(endpoint);
     const body = JSON.stringify(payload ?? null);
+    // The interception log must not become a credential store (PIN / password).
+    const logged = redactBody(target ?? endpoint, body);
 
     // --- No target configured: record no_target, no POST (Req 5.5). ---
     if (target === null) {
       await this.logger.recordOutbound({
         method: 'POST',
         path: endpoint === '' ? '<no-target>' : endpoint,
-        body,
+        body: logged,
         truncated: false,
         outcome: 'no_target',
         attempts: 0,
@@ -197,6 +203,11 @@ export class PushEngine {
         failureCategory: 'no_target',
       };
     }
+
+    // The per-request timeout is the configured `monitor.request_timeout` (ms).
+    const configured = Number((await this.config.get('monitor')).request_timeout);
+    const timeoutMs =
+      Number.isInteger(configured) && configured > 0 ? configured : this.timeoutMs;
 
     // --- Attempt with bounded retries (up to 1 + maxRetries total). ---
     const maxAttempts = this.maxRetries + 1;
@@ -212,14 +223,14 @@ export class PushEngine {
       lastTimedOut = false;
 
       try {
-        const { statusCode } = await this.httpPost(target, body, this.timeoutMs);
+        const { statusCode } = await this.httpPost(target, body, timeoutMs);
         lastStatusCode = statusCode;
         if (statusCode >= 200 && statusCode <= 299) {
           // Success (Req 5.2): record and return immediately.
           await this.logger.recordOutbound({
             method: 'POST',
             path: target,
-            body,
+            body: logged,
             truncated: false,
             outcome: 'success',
             statusCode,
@@ -261,7 +272,7 @@ export class PushEngine {
     await this.logger.recordOutbound({
       method: 'POST',
       path: target,
-      body,
+      body: logged,
       truncated: false,
       outcome: 'failure',
       statusCode: lastStatusCode,
