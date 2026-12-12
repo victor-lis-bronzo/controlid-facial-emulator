@@ -110,6 +110,8 @@ export class UserRepository {
   constructor(
     private readonly db: DrizzleDb,
     private readonly photos: PhotoStorage,
+    /** Device clock (epoch ms) used to stamp access logs and image timestamps. */
+    private readonly now: () => number = Date.now,
   ) {
     this.store = new ObjectStore(db);
   }
@@ -182,7 +184,7 @@ export class UserRepository {
    */
   async appendAccessLog(entry: AccessLogEntry): Promise<AccessLogRecord> {
     const values: Record<string, string> = {
-      time: entry.time ?? String(Math.floor(Date.now() / 1000)),
+      time: entry.time ?? String(Math.floor(this.now() / 1000)),
       event: entry.event,
       device_id: entry.device_id,
       identifier_id: entry.identifier_id ?? '0',
@@ -201,7 +203,7 @@ export class UserRepository {
     if (values.event === '7' && Number.isInteger(accessedUserId) && accessedUserId > 0) {
       this.db
         .update(users)
-        .set({ lastAccess: Number(values.time) || Math.floor(Date.now() / 1000) })
+        .set({ lastAccess: Number(values.time) || Math.floor(this.now() / 1000) })
         .where(eq(users.id, accessedUserId))
         .run();
     }
@@ -319,7 +321,7 @@ export class UserRepository {
   async setImagePath(id: number, path: string | null): Promise<void> {
     // `image_timestamp` (documented `users` field): when the image was stored,
     // 0 when the user has none.
-    const imageTimestamp = path === null ? 0 : Math.floor(Date.now() / 1000);
+    const imageTimestamp = path === null ? 0 : Math.floor(this.now() / 1000);
     this.db.update(users).set({ imagePath: path, imageTimestamp }).where(eq(users.id, id)).run();
   }
 
