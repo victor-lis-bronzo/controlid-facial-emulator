@@ -55,6 +55,8 @@ export interface SystemServiceDeps {
   info: SystemInfoSource;
   /** The mocked hardware: a reboot drops its relay timers, a factory reset clears it. */
   hardware?: { onReboot(): void; reset(): void };
+  /** Other mocked parts of the device (camera, enrollment, operation mode) that a reboot / reset touches. */
+  peripherals?: { onReboot(): void; reset(): void }[];
 }
 
 export interface FactoryResetOptions {
@@ -195,6 +197,9 @@ export class SystemService {
     await this.deps.sessions.revokeAll();
     this.deps.clock.markBoot();
     this.deps.hardware?.onReboot();
+    this.deps.peripherals?.forEach((p) => {
+      p.onReboot();
+    });
     this.deps.audit.record('boot', 'System rebooted');
   }
 
@@ -203,6 +208,9 @@ export class SystemService {
     await this.deps.sessions.revokeAll();
     this.deps.clock.markBoot();
     this.deps.hardware?.onReboot();
+    this.deps.peripherals?.forEach((p) => {
+      p.onReboot();
+    });
     this.deps.audit.record('boot', 'System rebooted in update (recovery) mode');
   }
 
@@ -224,6 +232,9 @@ export class SystemService {
     const userIds = db.select({ id: usersTable.id }).from(usersTable).all();
     objectStore.wipeData();
     this.deps.hardware?.reset();
+    this.deps.peripherals?.forEach((p) => {
+      p.reset();
+    });
     this.deps.audit.clear();
     for (const { id } of userIds) {
       await photos.delete(id);

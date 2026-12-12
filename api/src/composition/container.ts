@@ -54,8 +54,14 @@ import { NtpService } from '../services/ntp-service.js';
 import { DEVICE_ADDRESS, SystemService } from '../services/system-service.js';
 import { ExportService } from '../services/export-service.js';
 import { OemService } from '../services/oem-service.js';
-import { DeviceHardware, type Schedule } from '../services/device-hardware.js';
+import { DeviceHardware, defaultSchedule, type Schedule } from '../services/device-hardware.js';
 import { DiagnosticsService } from '../services/diagnostics-service.js';
+import { MonitorNotifier } from '../services/monitor-notifier.js';
+import { OperationModeService } from '../services/operation-mode-service.js';
+import { CameraService } from '../services/camera-service.js';
+import { FaceService } from '../services/face-service.js';
+import { EnrollmentService } from '../services/enrollment-service.js';
+import { FaceTemplateRepository } from '../repositories/face-template-repository.js';
 
 import { RedirectService, type RedirectHttpFn } from '../services/redirect-service.js';
 
@@ -118,6 +124,15 @@ export interface Container {
   readonly hardware: DeviceHardware;
   /** Mock network/log diagnostics (never performs real network I/O). */
   readonly diagnostics: DiagnosticsService;
+  /** The single emitter of every Monitor notification (`/api/notifications/*`). */
+  readonly notifier: MonitorNotifier;
+  readonly operationMode: OperationModeService;
+  /** Mocked camera: calibration and snapshot images. */
+  readonly camera: CameraService;
+  /** Mocked face recognition: photos, templates, validation. */
+  readonly face: FaceService;
+  /** Remote enrollment (`remote_enroll` & co). */
+  readonly enrollment: EnrollmentService;
   // --- Admin Management Panel additions (task 6.2). ---
   readonly photos: PhotoStorage;
   readonly groups: GroupService;
@@ -167,10 +182,27 @@ export function buildContainer(
   // resolved data dir (Req 3.1, 13.3).
   const photos = overrides.photoStorage ?? createPhotoStorage(resolved.dataDir);
 
-  const objectStore = new ObjectStore(db);
-  const users = new UserRepository(db, photos, clock.now);
+  const camera = new CameraService(clock.now);
+  const notifier = new MonitorNotifier({
+    push: pushEngine,
+    config,
+    deviceId: resolved.deviceId,
+    now: clock.now,
+    photo: () => camera.accessPhoto(),
+  });
+  // Every write to access_logs / templates / cards / alarm_logs is reported to the Monitor.
+  const objectStore = new ObjectStore(db, (changes) => {
+    notifier.dao(changes);
+  });
+  audit.onRecord((entry) => {
+    if (entry.category === 'usb') {
+      notifier.usbDrive(entry.message);
+    }
+  });
+  const users = new UserRepository(db, photos, clock.now, objectStore);
 
   const simulation = new SimulationService({
+    notifier,
     pushEngine,
     users,
     deviceId: resolved.deviceId,
@@ -185,7 +217,8 @@ export function buildContainer(
   const accessLogs = new AccessLogRepository(db);
 
   // Admin services (validation + referential integrity).
-  const userAdmin = new UserAdminService(users, groupRepository, photos);
+  const faceTemplates = new FaceTemplateRepository(db);
+  const userAdmin = new UserAdminService(users, groupRepository, photos, faceTemplates);
   const groups = new GroupService(groupRepository, users);
   const portals = new PortalService(portalRepository);
   const timeZones = new TimeZoneService(timeZoneRepository);
@@ -207,12 +240,33 @@ export function buildContainer(
     config,
     objects: objectStore,
     accessLogs: users,
-    push: pushEngine,
+    notifier,
     now: clock.now,
     deviceId: resolved.deviceId,
     deviceModel: resolved.deviceModel,
     schedule: overrides.hardwareSchedule,
   });
+  const face = new FaceService({
+    users,
+    userAdmin,
+    store: objectStore,
+    templates: faceTemplates,
+    config,
+    deviceModel: resolved.deviceModel,
+    now: clock.now,
+  });
+  const enrollment = new EnrollmentService({
+    notifier,
+    config,
+    face,
+    users,
+    userAdmin,
+    store: objectStore,
+    deviceId: resolved.deviceId,
+    deviceModel: resolved.deviceModel,
+    schedule: overrides.hardwareSchedule ?? defaultSchedule,
+  });
+  const operationMode = new OperationModeService({ notifier, config, now: clock.now });
   const system = new SystemService({
     db,
     config,
@@ -224,6 +278,7 @@ export function buildContainer(
     objectStore,
     photos,
     hardware,
+    peripherals: [camera, enrollment, operationMode],
     info: {
       deviceId: resolved.deviceId,
       deviceModel: resolved.deviceModel,
@@ -271,6 +326,11 @@ export function buildContainer(
     simulation,
     hardware,
     diagnostics,
+    notifier,
+    operationMode,
+    camera,
+    face,
+    enrollment,
     photos,
     groups,
     portals,

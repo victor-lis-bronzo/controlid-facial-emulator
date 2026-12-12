@@ -56,6 +56,7 @@ import {
 import type { LoadOptions } from '../../repositories/object-store.js';
 import { hashPassword } from '../../services/password-hash.js';
 import { BadRequestError, HttpError } from '../errors.js';
+import { BINARY_BODY_LIMIT, binaryBody, flagOf, intOf } from './face-routes.js';
 import {
   ACCEPTED_FORMATS_MESSAGE,
   ACCEPTED_MIMES,
@@ -306,8 +307,22 @@ export async function registerObjectRoutes(
 
   app.post(
     '/user_set_image.fcgi',
-    { preHandler: requireSession },
-    async (request: FastifyRequest, reply: FastifyReply): Promise<{ success: true }> => {
+    { preHandler: requireSession, bodyLimit: BINARY_BODY_LIMIT },
+    async (request: FastifyRequest, reply: FastifyReply): Promise<unknown> => {
+      // Documented form (docs: "Cadastrar foto de usuário"): the image is the
+      // octet-stream body, the rest is in the query string; the answer is the
+      // registration result (scores / errors). The multipart form below is the
+      // emulator's original upload, kept for the admin panel.
+      if (!request.isMultipart()) {
+        const query = (request.query ?? {}) as Record<string, unknown>;
+        reply.type('application/json');
+        return container.face.setImage(parseUserId(query.user_id), binaryBody(request), {
+          timestamp: intOf(query.timestamp, 'timestamp'),
+          match: flagOf(query.match, false),
+          bypassQualityScore: flagOf(query.bypass_quality_score, false),
+        });
+      }
+
       const part = await request.file();
       if (part === undefined) {
         throw new BadRequestError('Missing file part in multipart upload.');
@@ -359,6 +374,33 @@ export async function registerObjectRoutes(
     async (request: FastifyRequest, reply: FastifyReply): Promise<{ success: true }> => {
       const query = (request.query ?? {}) as Record<string, unknown>;
       const body = (request.body ?? {}) as Record<string, unknown>;
+
+      // Documented bulk forms: `all`, `user_ids` (and `dangling`, which has
+      // nothing to do here: photos are always tied to a user).
+      if (body.all === true) {
+        const listed = (await container.face.listImages(false)) as { user_ids: number[] };
+        for (const id of listed.user_ids) {
+          await container.userAdmin.deletePhoto(id);
+        }
+        await container.face.destroyTemplates({ all: true });
+        reply.type('application/json');
+        return { success: true };
+      }
+      if (Array.isArray(body.user_ids)) {
+        const existing = await container.users.existingIds(body.user_ids as number[]);
+        for (const id of body.user_ids as number[]) {
+          if (existing.has(id)) {
+            await container.userAdmin.deletePhoto(id);
+          }
+        }
+        reply.type('application/json');
+        return { success: true };
+      }
+      if (body.dangling === true && query.user_id === undefined && body.user_id === undefined) {
+        reply.type('application/json');
+        return { success: true };
+      }
+
       const rawUserId =
         query.user_id !== undefined ? query.user_id : body.user_id;
       const userId = parseUserId(rawUserId);
