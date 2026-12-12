@@ -196,6 +196,16 @@ export class UserRepository {
     const { ids } = await this.store.create('access_logs', [values]);
     const id = ids[0];
 
+    // Granted access refreshes the documented `users.last_access` timestamp.
+    const accessedUserId = Number(values.user_id);
+    if (values.event === '7' && Number.isInteger(accessedUserId) && accessedUserId > 0) {
+      this.db
+        .update(users)
+        .set({ lastAccess: Number(values.time) || Math.floor(Date.now() / 1000) })
+        .where(eq(users.id, accessedUserId))
+        .run();
+    }
+
     return {
       id: String(id),
       time: values.time,
@@ -307,7 +317,10 @@ export class UserRepository {
 
   /** Set (or clear) a User's stored image path (Req 3.1, 3.6). */
   async setImagePath(id: number, path: string | null): Promise<void> {
-    this.db.update(users).set({ imagePath: path }).where(eq(users.id, id)).run();
+    // `image_timestamp` (documented `users` field): when the image was stored,
+    // 0 when the user has none.
+    const imageTimestamp = path === null ? 0 : Math.floor(Date.now() / 1000);
+    this.db.update(users).set({ imagePath: path, imageTimestamp }).where(eq(users.id, id)).run();
   }
 
   /**

@@ -24,6 +24,10 @@ _Avoid_: Painel Admin (ver WebGUI/_Avoid_ — essa frase hoje só deve se referi
 Uma página separada da WebGUI, autenticada pela mesma sessão, que expõe Simulate (disparo de eventos de acesso simulados via `/api/simulate/*`) e Interception Log (tail ao vivo de requisições/webhooks via `/api/interception`) — ferramentas de depuração para integradores sem equivalente na leitora física, por isso deliberadamente fora do invariante de fidelidade da WebGUI.
 _Avoid_: Control Panel, Admin Panel, Simulate Page
 
+**Custom object**:
+Tipo de objeto definido em tempo de execução por um integrador via `object_add.fcgi` (e `object_add_field`/`object_update_field`/`object_remove_fields`/`object_remove`), com tabela SQL própria e metadados persistidos; acessível pelas mesmas chamadas `create/load/modify/destroy/create_or_modify_objects` dos objetos nativos (o registro estático `OBJECT_REGISTRY`). Nunca pode ter o nome de um objeto ou tabela nativa.
+_Avoid_: Dynamic object, User-defined table
+
 **User_Photo**:
 A fotografia biométrica facial associada a um User, persistida no armazenamento de arquivos da leitora e servida/manipulada exclusivamente através dos endpoints .fcgi.
 _Avoid_: AvatarImage, ProfilePic, UserPicture

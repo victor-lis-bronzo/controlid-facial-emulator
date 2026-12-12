@@ -118,6 +118,14 @@ token (passed as `?session=<token>`); the token TTL is 3600 seconds.
 | `/load_objects.fcgi`        | POST       | Yes  | Query objects with filters (e.g. `access_logs`)                |
 | `/modify_objects.fcgi`      | POST       | Yes  | Update objects matching a `where` clause                       |
 | `/destroy_objects.fcgi`     | POST       | Yes  | Delete objects matching a `where` clause                       |
+| `/create_or_modify_objects.fcgi` | POST  | Yes  | Upsert objects by primary key (`id` when the object has one)   |
+| `/user_hash_password.fcgi`  | POST       | Yes  | Hash a plain-text password; returns `password` hash + `salt`   |
+| `/object_metadata.fcgi`     | POST       | Yes  | Schema metadata of built-in and custom objects                 |
+| `/object_add.fcgi`          | POST       | Yes  | Define a custom object (table) with its initial fields         |
+| `/object_remove.fcgi`       | POST       | Yes  | Remove custom objects by id                                    |
+| `/object_add_field.fcgi`    | POST       | Yes  | Add a field to a custom object                                 |
+| `/object_update_field.fcgi` | POST       | Yes  | Update a custom object's field                                 |
+| `/object_remove_fields.fcgi`| POST       | Yes  | Remove fields from custom objects by id                        |
 | `/user_get_image.fcgi`      | GET / POST | Yes  | Retrieve a user's stored face image (image bytes)              |
 | `/user_set_image.fcgi`      | POST       | Yes  | Upload a user's face image (multipart)                         |
 | `/user_destroy_image.fcgi`  | POST       | Yes  | Remove a user's stored face image                               |
@@ -294,6 +302,60 @@ is called out here so you can distinguish emulated behavior from the reference:
   placeholder data, not captured biometric samples.
 - **Single logical device.** One running container represents a single device
   (`device_id`); it is not a multi-device fleet simulator.
+- **Object values are strings on the wire.** `load_objects.fcgi` returns every non-null
+  value as a string (e.g. `"id": "1"`), whereas the documentation's examples show JSON
+  numbers. Numeric comparisons, ordering and `IN` lists still work numerically on fields
+  the documentation types as numbers. Request values may be numbers or strings.
+- **`user_hash_password.fcgi` algorithm.** The documentation specifies the contract (hash
+  plus the random salt used, different on every call) but not the algorithm; the emulator
+  uses SHA-256 of `password + salt` (64 hex characters) with a 32-character random salt.
+  Hashes are not interchangeable with those produced by a physical device.
+- **Passwords set in the control panel.** The WebGUI stores the PIN in `users.password`
+  as typed (with an empty `salt`); only objects written through the `.fcgi` API are
+  expected to carry the hash + salt pair produced by `user_hash_password.fcgi`.
+- **Device-managed fields are plain data.** Fields the docs say the equipment manages
+  (`users.panic_password`/`panic_salt`, `cards.secret`, `devices.public_key`,
+  `network_interlocking_rules.session_hash`, `scheduled_unlocks.timestamp`) are stored and
+  returned verbatim but never computed. Only `users.image_timestamp` (set/cleared with the
+  image) and `users.last_access` (set on a granted simulated access) are maintained.
+- **Required fields are not enforced.** The docs mark most fields "(obrigatório)"; the
+  emulator enforces them only where the column is `NOT NULL` in its schema (and the
+  documented uniqueness: `cards`/`qrcodes`/`uhf_tags`/`pins` `value`, `pins.user_id`).
+  Relationships between objects (`portals.area_*_id`, `cards.user_id`, ...) are not checked
+  for existence, except for the tables shared with the control panel (`user_groups`,
+  `portal_access_rules`, `group_access_rules`, `access_rule_time_zones`).
+- **`wiegand_modes` contents.** The docs define the columns of this read-only lookup but
+  not its rows; the emulator seeds the standard Wiegand formats (26, 34, 35, 37 H10302,
+  37 H10304, 48, 56, 64, 32, 40, 42, 66, custom). The layouts of the less common formats
+  are approximations. Writes to it are rejected with `400`.
+- **`actions` / `timed_alarms` renamed columns.** Following the Portuguese docs,
+  `actions` is keyed by `id` (the earlier English-mirror reading used `group_id`) and
+  `timed_alarms` uses `time` (not `start`). Persisted databases are migrated in place.
+- **`create_or_modify_objects.fcgi` upserts on the primary key.** `id` for most objects;
+  for objects without an `id` (join tables, `alarm_zones.zone`, `user_roles.user_id`) the
+  documented key columns. The response counts every processed record as one change,
+  including records that existed and were left as-is. The whole call is atomic.
+- **`load_objects.fcgi` limits.** Constraints on other objects, ordering/grouping by another
+  object's field, and `join` (accepted, validated, ignored) are not supported — such a
+  `where`/`order` returns `400`. In the array form of `where`, `connector` strings are
+  ignored and all constraints are ANDed. `limit`/`offset` and the `IN` list cap (999) follow
+  the docs.
+- **Legacy databases and uniqueness.** When a persisted database from an older release
+  already holds duplicate `cards`/`qrcodes`/`uhf_tags` values or duplicate `pins`
+  values/`user_id`s, the documented unique index cannot be created; the emulator boots
+  anyway, silently skips that index and keeps the duplicates (new databases are enforced).
+- **`users.image_path` is not on the wire.** The stored image path is internal; it is no
+  longer returned by `load_objects.fcgi` nor accepted in `create`/`modify` (it was never a
+  documented `users` field).
+- **Custom object schema.** Custom objects are real SQLite tables named after the
+  `object` (an identifier; names clashing with built-in objects or internal tables are
+  rejected) with an implicit `id INTEGER PRIMARY KEY AUTOINCREMENT`. `foreign_key`
+  references are recorded and reported by `object_metadata.fcgi` (as `foreign key` and
+  `joins`) but not enforced by the database. `BLOB` values are exchanged as base64
+  strings, `BIGINT` is a 64-bit SQLite integer (exact up to 2^53 in JSON). Built-in objects
+  report `joins: {}` in `object_metadata.fcgi`, and their field types are the documented
+  ones. `object_remove` ignores unknown ids; `object_remove_fields` returns only the ids it
+  removed.
 
 ---
 

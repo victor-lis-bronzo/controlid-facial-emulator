@@ -250,7 +250,7 @@ function registerUserRoutes(
 
       // Sniff magic bytes; a mismatch → 400 and nothing is written (Req 3.2).
       const sniffed = sniffImageMime(bytes);
-      if (sniffed === null) {
+      if (sniffed === null || sniffed !== part.mimetype) {
         throw new BadRequestError(ACCEPTED_FORMATS_MESSAGE);
       }
 

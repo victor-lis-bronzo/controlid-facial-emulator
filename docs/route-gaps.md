@@ -11,7 +11,7 @@ below is either implemented or a Route Gap — never a permanent "out of
 scope". See [CONTEXT.md](../CONTEXT.md) for the Documented Divergence /
 Route Gap distinction.
 
-## Implemented (40)
+## Implemented (46)
 
 | Object | Table | Repository |
 | --- | --- | --- |
@@ -55,6 +55,25 @@ Route Gap distinction.
 | `contingency_card_access_rules` | `contingencyCardAccessRules` | `api/src/repositories/object-store.ts` |
 | `area_access_rules` | `areaAccessRules` | `api/src/repositories/object-store.ts` |
 | `network_interlocking_rules` | `networkInterlockingRules` | `api/src/repositories/object-store.ts` |
+| `wiegand_modes` (read-only, seeded) | `wiegandModes` | `api/src/repositories/object-store.ts` |
+| `group_compatibility` | `groupCompatibility` | `api/src/repositories/object-store.ts` |
+| `scheduled_unlock_access_rules` | `scheduledUnlockAccessRules` | `api/src/repositories/object-store.ts` |
+| `contact_groups` | `contactGroups` | `api/src/repositories/object-store.ts` |
+| `contact_contact_groups` | `contactContactGroups` | `api/src/repositories/object-store.ts` |
+| `kiosk_buttons` | `kioskButtons` | `api/src/repositories/object-store.ts` |
+
+All registry entries live in `api/src/repositories/object-registry.ts`, derived
+from the Drizzle tables, and are diffed against the documented field list
+(`documented-objects.ts`) by `object-store.registry.test.ts`.
+
+## Object-layer endpoints
+
+| Endpoint | Status |
+| --- | --- |
+| `create_objects` / `load_objects` / `modify_objects` / `destroy_objects` | implemented (`load_objects`: `where` nested/flat/array with operators, `fields`, `limit`, `offset`, `order`, `group`; cross-object `where`/`order`/`join` not supported) |
+| `create_or_modify_objects` | implemented (#109) |
+| `user_hash_password` | implemented (#111) |
+| `object_metadata`, `object_add`, `object_remove`, `object_add_field`, `object_remove_fields`, `object_update_field` | implemented (#116) |
 
 ## Route Gaps (0)
 
