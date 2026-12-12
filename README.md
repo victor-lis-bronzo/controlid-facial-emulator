@@ -118,6 +118,14 @@ token (passed as `?session=<token>`); the token TTL is 3600 seconds.
 | `/load_objects.fcgi`        | POST       | Yes  | Query objects with filters (e.g. `access_logs`)                |
 | `/modify_objects.fcgi`      | POST       | Yes  | Update objects matching a `where` clause                       |
 | `/destroy_objects.fcgi`     | POST       | Yes  | Delete objects matching a `where` clause                       |
+| `/create_or_modify_objects.fcgi` | POST  | Yes  | Upsert objects by primary key (`id` when the object has one)   |
+| `/user_hash_password.fcgi`  | POST       | Yes  | Hash a plain-text password; returns `password` hash + `salt`   |
+| `/object_metadata.fcgi`     | POST       | Yes  | Schema metadata of built-in and custom objects                 |
+| `/object_add.fcgi`          | POST       | Yes  | Define a custom object (table) with its initial fields         |
+| `/object_remove.fcgi`       | POST       | Yes  | Remove custom objects by id                                    |
+| `/object_add_field.fcgi`    | POST       | Yes  | Add a field to a custom object                                 |
+| `/object_update_field.fcgi` | POST       | Yes  | Update a custom object's field                                 |
+| `/object_remove_fields.fcgi`| POST       | Yes  | Remove fields from custom objects by id                        |
 | `/user_get_image.fcgi`      | GET / POST | Yes  | Retrieve a user's stored face image (image bytes)              |
 | `/user_set_image.fcgi`      | POST       | Yes  | Upload a user's face image (multipart)                         |
 | `/user_destroy_image.fcgi`  | POST       | Yes  | Remove a user's stored face image                               |
