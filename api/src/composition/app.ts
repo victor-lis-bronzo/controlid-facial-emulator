@@ -35,6 +35,7 @@ import {
 } from '../routes/fcgi/session-routes.js';
 import { registerConfigRoutes } from '../routes/fcgi/config-routes.js';
 import { registerObjectRoutes } from '../routes/fcgi/object-routes.js';
+import { registerSchemaRoutes } from '../routes/fcgi/schema-routes.js';
 import { registerControlPanelRoutes } from '../routes/control-panel/control-panel-routes.js';
 import { registerInterceptionRoutes } from '../routes/interception/interception-routes.js';
 import { registerAdminRoutes } from '../routes/admin/admin-routes.js';
@@ -75,6 +76,14 @@ const KNOWN_FCGI_ROUTES: Record<string, ReadonlyArray<'GET' | 'POST'>> = {
   '/load_objects.fcgi': ['POST'],
   '/modify_objects.fcgi': ['POST'],
   '/destroy_objects.fcgi': ['POST'],
+  '/create_or_modify_objects.fcgi': ['POST'],
+  '/user_hash_password.fcgi': ['POST'],
+  '/object_metadata.fcgi': ['POST'],
+  '/object_add.fcgi': ['POST'],
+  '/object_remove.fcgi': ['POST'],
+  '/object_add_field.fcgi': ['POST'],
+  '/object_remove_fields.fcgi': ['POST'],
+  '/object_update_field.fcgi': ['POST'],
   '/user_get_image.fcgi': ['GET', 'POST'],
   '/user_set_image.fcgi': ['POST'],
   '/user_destroy_image.fcgi': ['POST'],
@@ -216,6 +225,7 @@ export async function buildApp(
   registerSessionRoutes(app, container, resolved);
   registerConfigRoutes(app, container, requireSession);
   await registerObjectRoutes(app, container, resolved, requireSession);
+  registerSchemaRoutes(app, container, requireSession);
   registerControlPanelRoutes(app, container);
   registerInterceptionRoutes(app, container);
 

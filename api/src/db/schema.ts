@@ -25,7 +25,18 @@ export const users = sqliteTable('users', {
   registration: text('registration').notNull(),
   name: text('name').notNull(),
   password: text('password'),
-  imagePath: text('image_path'), // optional stored face image
+  imagePath: text('image_path'), // optional stored face image (internal; not on the wire)
+  // Documented `users` fields (lista-de-objetos). `password` is a hash; `salt`
+  // is the salt used to compute it (see `user_hash_password.fcgi`).
+  salt: text('salt').notNull().default(''),
+  userTypeId: integer('user_type_id'), // 1 = visitor, null = regular user
+  beginTime: integer('begin_time').notNull().default(0), // Unix ts; 0 = unchecked
+  endTime: integer('end_time').notNull().default(0), // Unix ts; 0 = unchecked
+  imageTimestamp: integer('image_timestamp').notNull().default(0), // 0 = no image
+  lastAccess: integer('last_access').notNull().default(0), // 0 = never accessed
+  expires: integer('expires').notNull().default(0), // legacy, reserved
+  panicPassword: text('panic_password').notNull().default(''),
+  panicSalt: text('panic_salt').notNull().default(''),
 });
 
 export const accessLogs = sqliteTable('access_logs', {
@@ -39,6 +50,13 @@ export const accessLogs = sqliteTable('access_logs', {
   identificationRuleId: text('identification_rule_id').notNull().default('0'),
   cardValue: text('card_value').notNull().default('0'),
   logTypeId: text('log_type_id').notNull().default('-1'),
+  qrcodeValue: text('qrcode_value').notNull().default(''),
+  uhfTag: text('uhf_tag').notNull().default(''),
+  pinValue: text('pin_value').notNull().default(''),
+  confidence: integer('confidence').notNull().default(0), // 0..1800
+  mask: integer('mask').notNull().default(0), // 1 = wearing a mask
+  equipmentId: integer('equipment_id').notNull().default(0), // legacy, reserved
+  componentId: integer('component_id').notNull().default(0),
 });
 
 export const changeLogs = sqliteTable('change_logs', {
@@ -59,26 +77,42 @@ export const templates = sqliteTable('templates', {
 
 export const cards = sqliteTable('cards', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  value: text('value').notNull(),
+  value: text('value').notNull().unique(), // docs: unique across the database
   userId: text('user_id').notNull(),
+  wiegandFormatId: integer('wiegand_format_id'), // -> wiegand_modes.id
+  credentialType: integer('credential_type').notNull().default(0), // 0 card, 1 face+card, 2 QR
+  secret: text('secret').notNull().default(''),
+});
+
+// Read-only lookup of Wiegand formats; seeded by the DB bootstrap.
+export const wiegandModes = sqliteTable('wiegand_modes', {
+  id: integer('id').primaryKey(),
+  name: text('name').notNull(),
+  size: integer('size').notNull(),
+  format: text('format').notNull().default(''),
+  parities: text('parities').notNull().default(''),
+  paritiesCalculationOrder: text('parities_calculation_order').notNull().default(''),
+  invertedFacility: integer('inverted_facility').notNull().default(0),
+  invertedCard: integer('inverted_card').notNull().default(0),
 });
 
 export const qrcodes = sqliteTable('qrcodes', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  value: text('value').notNull(),
+  value: text('value').notNull().unique(),
   userId: text('user_id').notNull(),
 });
 
 export const uhfTags = sqliteTable('uhf_tags', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  value: text('value').notNull(),
+  value: text('value').notNull().unique(),
   userId: text('user_id').notNull(),
 });
 
 export const pins = sqliteTable('pins', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  value: text('value').notNull(),
-  userId: text('user_id').notNull(),
+  value: text('value').notNull().unique(),
+  userId: text('user_id').notNull().unique(), // docs: one PIN per user
+  pinType: integer('pin_type').notNull().default(0), // 0 regular, 1 panic
 });
 
 // `zone` (not `id`) is the device-assigned primary key for this object, per
@@ -101,12 +135,22 @@ export const scheduledUnlocks = sqliteTable('scheduled_unlocks', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull(),
   message: text('message'),
+  timestamp: integer('timestamp').notNull().default(0), // device-managed
 });
 
-// `group_id` (not `id`) is the device-assigned primary key for this object,
-// per docs/route-gaps-field-reference.md.
+// Scheduled unlock <-> access rule association (Padrão A, composite PK).
+export const scheduledUnlockAccessRules = sqliteTable(
+  'scheduled_unlock_access_rules',
+  {
+    scheduledUnlockId: integer('scheduled_unlock_id').notNull(),
+    accessRuleId: integer('access_rule_id').notNull(),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.scheduledUnlockId, t.accessRuleId] }) }),
+);
+
+// The official docs (lista-de-objetos) name the primary key `id`.
 export const actions = sqliteTable('actions', {
-  groupId: integer('group_id').primaryKey(),
+  id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull(),
   action: text('action').notNull(),
   parameters: text('parameters').notNull(),
@@ -165,6 +209,7 @@ export const devices = sqliteTable('devices', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull(),
   ip: text('ip').notNull(),
+  publicKey: text('public_key').notNull().default(''), // device-managed
 });
 
 export const catraInfos = sqliteTable('catra_infos', {
@@ -192,18 +237,51 @@ export const secBoxs = sqliteTable('sec_boxs', {
   doorSensorEnabled: text('door_sensor_enabled'),
   doorSensorIdle: text('door_sensor_idle'),
   autoCloseEnabled: text('auto_close_enabled'),
+  giveUpEnabled: text('give_up_enabled'),
+  rexMode: text('rex_mode'),
 });
 
 export const contacts = sqliteTable('contacts', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name'),
   number: text('number'),
+  info: text('info'),
+  userId: integer('user_id'),
+});
+
+export const contactGroups = sqliteTable('contact_groups', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name'),
+  description: text('description'),
+  parentId: integer('parent_id'), // nullable
+});
+
+export const contactContactGroups = sqliteTable(
+  'contact_contact_groups',
+  {
+    contactId: integer('contact_id').notNull(),
+    contactGroupId: integer('contact_group_id').notNull(),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.contactId, t.contactGroupId] }) }),
+);
+
+export const kioskButtons = sqliteTable('kiosk_buttons', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  color: text('color'),
+  text: text('text'),
+  textColor: text('text_color'),
+  font: text('font'),
+  iconName: text('icon_name'),
+  action: text('action'),
+  fontSize: integer('font_size'),
+  iconWidth: integer('icon_width'),
+  iconHeight: integer('icon_height'),
 });
 
 export const timedAlarms = sqliteTable('timed_alarms', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull(),
-  start: text('start').notNull(),
+  time: text('time').notNull(), // seconds since 00:00
   sun: text('sun').notNull(),
   mon: text('mon').notNull(),
   tue: text('tue').notNull(),
@@ -220,6 +298,7 @@ export const accessEvents = sqliteTable('access_events', {
   identification: text('identification').notNull(),
   deviceId: text('device_id').notNull(),
   timestamp: text('timestamp').notNull(),
+  uuid: text('uuid').notNull().default(''),
 });
 
 export const customThresholds = sqliteTable('custom_thresholds', {
@@ -251,7 +330,7 @@ export const accessLogAccessRules = sqliteTable(
 );
 
 // `portal_id`/`action_id` form the device-assigned composite PK. `action_id`
-// refers to `actions.group_id` (that table's PK), not `actions.id` — Padrão
+// refers to `actions.id` (that table's PK) — Padrão
 // A, no `.references()`, per docs/route-gaps-field-reference.md.
 export const portalActions = sqliteTable(
   'portal_actions',
@@ -304,6 +383,29 @@ export const networkInterlockingRules = sqliteTable('network_interlocking_rules'
   password: text('password').notNull(),
   portalName: text('portal_name').notNull(),
   enabled: text('enabled').notNull(),
+  port: text('port').notNull().default(''),
+  sessionHash: text('session_hash').notNull().default(''), // device-managed
+});
+
+// Custom object schema metadata (object_add & friends). The data tables
+// themselves are created dynamically, one SQL table per custom object.
+export const customObjects = sqliteTable('custom_objects', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  object: text('object').notNull().unique(), // internal / SQL table name
+  name: text('name').notNull(), // display label
+});
+
+export const customObjectFields = sqliteTable('custom_object_fields', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  objectId: integer('object_id').notNull(),
+  columnName: text('column_name').notNull(),
+  name: text('name').notNull(),
+  type: text('type').notNull(), // INTEGER | BIGINT | TEXT | BLOB
+  notNull: integer('not_null').notNull().default(0),
+  isUnique: integer('is_unique').notNull().default(0),
+  defaultValue: text('default_value'), // JSON-encoded, null when absent
+  fkObject: text('fk_object'),
+  fkField: text('fk_field'),
 });
 
 export const sessions = sqliteTable('sessions', {
@@ -345,7 +447,18 @@ export const interceptionLog = sqliteTable('interception_log', {
 export const groups = sqliteTable('groups', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull(),
+  identificationMode: integer('identification_mode'), // 0 1:N, 1 1:1, 2 ToC, null = global
 });
+
+// One-directional "second person" compatibility between groups (iDFace Max HID).
+export const groupCompatibility = sqliteTable(
+  'group_compatibility',
+  {
+    groupId: integer('group_id').notNull(),
+    compatibleGroupId: integer('compatible_group_id').notNull(),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.groupId, t.compatibleGroupId] }) }),
+);
 
 // User↔Group membership: many-to-many (Req 1.2). Composite PK prevents dup rows.
 export const usersGroups = sqliteTable(
@@ -365,6 +478,8 @@ export const usersGroups = sqliteTable(
 export const portals = sqliteTable('portals', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull(),
+  areaFromId: integer('area_from_id'), // -> areas.id (Padrão A; no FK)
+  areaToId: integer('area_to_id'), // -> areas.id (Padrão A; no FK)
 });
 
 // --- Time Zones (Control-iD `time_zones`; horários) ---
@@ -389,6 +504,8 @@ export const timeRanges = sqliteTable('time_ranges', {
 export const accessRules = sqliteTable('access_rules', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull(),
+  type: integer('type').notNull().default(1), // 0 block rule, 1 permission rule
+  priority: integer('priority').notNull().default(0), // reserved
 });
 
 // Access Rule associations: three many-to-many join tables (Req 1.3, 7).

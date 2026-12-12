@@ -56,6 +56,10 @@ export type {
   ModifyObjectsResponse,
   DestroyObjectsRequest,
   DestroyObjectsResponse,
+  CreateOrModifyObjectsRequest,
+  CreateOrModifyObjectsResponse,
+  UserHashPasswordRequest,
+  UserHashPasswordResponse,
   NewUserIdentifiedAction,
   NewUserIdentifiedResponse,
 } from './fcgi-contracts.js';

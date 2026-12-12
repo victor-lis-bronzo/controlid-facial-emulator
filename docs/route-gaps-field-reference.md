@@ -9,6 +9,15 @@ produced for [ticket #42](https://github.com/victor-lis-bronzo/controlid-facial-
 field names below are the device wire names (snake_case), matching what
 `ObjectStore.OBJECT_REGISTRY` keys should use.
 
+> **Superseded in part.** This file was written from the English mirror for
+> ticket #42. The Portuguese docs (the source of truth, ADR 0001) differ in two
+> places, which the code follows: `actions` is keyed by `id` (not `group_id`) and
+> `timed_alarms` uses `time` (not `start`). The authoritative, test-checked field
+> list is `api/src/repositories/documented-objects.ts`; objects and columns added
+> later (`wiegand_modes`, `group_compatibility`, `scheduled_unlock_access_rules`,
+> `contact_groups`, `contact_contact_groups`, `kiosk_buttons`, `users` extras, ...)
+> are documented there, not here.
+
 Legend: **Type** is the official doc's type; map `int`/`int 64`/`unsigned int 64`
 → Drizzle `integer` (`numeric: true` in the registry) and
 `string`/`base 64 string`/`bool` → Drizzle `text` (`numeric: false`), following
@@ -103,7 +112,7 @@ stored/wire-shaped as text, matching the device's stringified wire format).
 
 | Field | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| group_id | int64 | yes | — | **PK — not `id`** |
+| id | int64 | yes | — | **PK** (the EN mirror said `group_id`; the PT docs say `id`) |
 | name | string | yes | — | |
 | action | string | yes | — | script filename |
 | parameters | string | yes | — | script parameters |
@@ -121,7 +130,7 @@ stored/wire-shaped as text, matching the device's stringified wire format).
 | Field | Type | Required | Default | Notes |
 |---|---|---|---|---|
 | portal_id | int64 | yes | — | FK `portals.id`; composite PK |
-| action_id | int64 | yes | — | FK `actions.group_id` (not `actions.id`) |
+| action_id | int64 | yes | — | FK `actions.id` |
 
 ## portal_access_rules
 
