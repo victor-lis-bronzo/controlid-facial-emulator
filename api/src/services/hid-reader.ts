@@ -100,7 +100,7 @@ export class HidReader {
       const current = this.slots.get(DEFAULT_KEK_REF);
       // The factory KEK is unknown to the emulator, so only a KEK it saw in
       // plain text before can be checked.
-      if (current?.plain != null && current.plain !== kek) {
+      if (current?.plain !== undefined && current.plain !== null && current.plain !== kek) {
         throw new HidError('Key injection failed');
       }
     }
