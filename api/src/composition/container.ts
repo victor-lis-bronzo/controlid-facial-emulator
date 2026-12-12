@@ -51,6 +51,10 @@ import { DeviceClock } from '../services/device-clock.js';
 import { AuditService } from '../services/audit-service.js';
 import { CredentialService } from '../services/credential-service.js';
 import { NtpService } from '../services/ntp-service.js';
+import { DEVICE_ADDRESS, SystemService } from '../services/system-service.js';
+import { OemService } from '../services/oem-service.js';
+
+import { RedirectService, type RedirectHttpFn } from '../services/redirect-service.js';
 
 /**
  * Optional test seams for {@link buildContainer}. Production callers omit these
@@ -68,6 +72,8 @@ export interface BuildContainerOverrides {
    * offset set through `set_system_time.fcgi`).
    */
   now?: () => number;
+  /** Injected HTTP client for `request_redirect.fcgi` (avoids real network in tests). */
+  redirectHttp?: RedirectHttpFn;
   /** Injected photo storage (in-memory in tests) instead of the disk-backed default. */
   photoStorage?: PhotoStorage;
 }
@@ -89,6 +95,9 @@ export interface Container {
   readonly audit: AuditService;
   readonly credentials: CredentialService;
   readonly ntp: NtpService;
+  readonly system: SystemService;
+  readonly oem: OemService;
+  readonly redirect: RedirectService;
   readonly sessions: SessionService;
   readonly logger: InterceptionLogger;
   readonly pushEngine: PushEngine;
@@ -180,6 +189,32 @@ export function buildContainer(
     accessLogs,
   );
 
+  const system = new SystemService({
+    db,
+    config,
+    sessions,
+    clock,
+    audit,
+    state: deviceState,
+    credentials,
+    objectStore,
+    photos,
+    info: {
+      deviceId: resolved.deviceId,
+      deviceModel: resolved.deviceModel,
+      deviceSerial: resolved.deviceSerial,
+      firmwareVersion: resolved.firmwareVersion,
+      webServerPort: resolved.port,
+    },
+  });
+  const oem = new OemService(deviceState, config, resolved.firmwareVersion);
+  const redirect = new RedirectService(
+    db,
+    { deviceId: resolved.deviceId, address: DEVICE_ADDRESS.ip },
+    overrides.redirectHttp,
+  );
+  audit.record('boot', 'System boot');
+
   return {
     config,
     deviceState,
@@ -187,6 +222,9 @@ export function buildContainer(
     audit,
     credentials,
     ntp,
+    system,
+    oem,
+    redirect,
     sessions,
     logger,
     pushEngine,

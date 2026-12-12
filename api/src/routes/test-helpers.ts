@@ -12,6 +12,7 @@ import { buildContainer, type Container } from '../composition/container.js';
 import { buildApp } from '../composition/app.js';
 import type { ResolvedConfig } from '../composition/bootstrap.js';
 import type { HttpPostFn } from '../services/push-engine.js';
+import type { RedirectHttpFn } from '../services/redirect-service.js';
 import type {
   PhotoMime,
   PhotoStorage,
@@ -46,6 +47,10 @@ export interface TestApp {
 export interface BuildTestAppOptions {
   /** Injected push client; defaults to an always-200 no-network client. */
   pushHttpPost?: HttpPostFn;
+  /** Injected base clock (epoch ms), shared by sessions, access logs and the audit log. */
+  now?: () => number;
+  /** Injected HTTP client for request_redirect.fcgi. */
+  redirectHttp?: RedirectHttpFn;
   /** Env passed to static-asset resolution (defaults to an empty env). */
   env?: Record<string, string | undefined>;
   /**
@@ -91,6 +96,8 @@ export async function buildTestApp(
   const container = buildContainer(db, TEST_RESOLVED, {
     pushHttpPost: options.pushHttpPost ?? (async () => ({ statusCode: 200 })),
     pushSleep: async () => {},
+    now: options.now,
+    redirectHttp: options.redirectHttp,
     photoStorage: options.photoStorage ?? new InMemoryPhotoStorage(),
   });
   const app = await buildApp(container, TEST_RESOLVED, { env: options.env ?? {} });

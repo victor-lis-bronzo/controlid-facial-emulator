@@ -35,6 +35,7 @@ import {
 } from '../routes/fcgi/session-routes.js';
 import { registerConfigRoutes } from '../routes/fcgi/config-routes.js';
 import { registerObjectRoutes } from '../routes/fcgi/object-routes.js';
+import { registerSystemRoutes } from '../routes/fcgi/system-routes.js';
 import { registerSchemaRoutes } from '../routes/fcgi/schema-routes.js';
 import { registerControlPanelRoutes } from '../routes/control-panel/control-panel-routes.js';
 import { registerInterceptionRoutes } from '../routes/interception/interception-routes.js';
@@ -74,6 +75,20 @@ const KNOWN_FCGI_ROUTES: Record<string, ReadonlyArray<'GET' | 'POST'>> = {
   '/change_login.fcgi': ['POST'],
   '/set_configuration.fcgi': ['POST'],
   '/get_configuration.fcgi': ['POST'],
+  '/system_information.fcgi': ['POST'],
+  '/reboot.fcgi': ['POST'],
+  '/reboot': ['GET'],
+  '/reboot_recovery.fcgi': ['POST'],
+  '/reset_to_factory_default.fcgi': ['POST'],
+  '/set_system_time.fcgi': ['POST'],
+  '/delete_admins.fcgi': ['POST'],
+  '/recovery_password.fcgi': ['POST'],
+  '/master_password.fcgi': ['POST'],
+  '/request_redirect.fcgi': ['POST'],
+  '/get_oem_code.fcgi': ['GET'],
+  '/set_oem_code.fcgi': ['POST'],
+  '/set_oem_approved_fw.fcgi': ['POST'],
+  '/get_oem_downgrade_approved_versions.fcgi': ['POST'],
   '/get_ntp_server.fcgi': ['GET'],
   '/set_ntp_server.fcgi': ['POST'],
   '/get_ntp_server_status.fcgi': ['GET'],
@@ -231,6 +246,7 @@ export async function buildApp(
   registerConfigRoutes(app, container, requireSession);
   await registerObjectRoutes(app, container, resolved, requireSession);
   registerSchemaRoutes(app, container, requireSession);
+  registerSystemRoutes(app, container, requireSession);
   registerControlPanelRoutes(app, container);
   registerInterceptionRoutes(app, container);
 
