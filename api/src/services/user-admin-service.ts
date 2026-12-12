@@ -28,6 +28,8 @@ import type {
   UserRepository,
   UserWrite,
 } from '../repositories/user-repository.js';
+import type { FaceTemplateRepository } from '../repositories/face-template-repository.js';
+import { deriveFaceTemplate } from './face-template.js';
 import { validateName } from './validation.js';
 
 /** Maximum registration length (Req 2.1). */
@@ -48,6 +50,8 @@ export class UserAdminService {
     private readonly users: UserRepository,
     private readonly groups: GroupRepository,
     private readonly photos: PhotoStorage,
+    /** The mocked face templates: kept in step with the photo (derived from it). */
+    private readonly faceTemplates?: FaceTemplateRepository,
   ) {}
 
   /** List every User with membership + photo presence (Req 2.4). */
@@ -84,6 +88,7 @@ export class UserAdminService {
   async delete(id: number): Promise<void> {
     await this.get(id);
     await this.photos.delete(id);
+    this.faceTemplates?.delete([id]);
     await this.users.delete(id);
   }
 
@@ -92,16 +97,18 @@ export class UserAdminService {
    * The user must exist (Req 2.6). Byte/MIME validation (JPEG/PNG, ≤ 5 MB)
    * happens in the route layer before this is called.
    */
-  async setPhoto(id: number, bytes: Buffer, mime: PhotoMime): Promise<void> {
+  async setPhoto(id: number, bytes: Buffer, mime: PhotoMime, timestamp?: number): Promise<void> {
     await this.get(id);
     const stored = await this.photos.save(id, bytes, mime);
-    await this.users.setImagePath(id, stored.relativePath);
+    await this.users.setImagePath(id, stored.relativePath, timestamp);
+    this.faceTemplates?.upsert(id, deriveFaceTemplate(bytes));
   }
 
   /** Remove a User's stored photo and clear its image path (Req 3.6). */
   async deletePhoto(id: number): Promise<void> {
     await this.get(id);
     await this.photos.delete(id);
+    this.faceTemplates?.delete([id]);
     await this.users.setImagePath(id, null);
   }
 

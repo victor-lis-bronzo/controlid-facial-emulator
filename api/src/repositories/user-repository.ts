@@ -112,8 +112,10 @@ export class UserRepository {
     private readonly photos: PhotoStorage,
     /** Device clock (epoch ms) used to stamp access logs and image timestamps. */
     private readonly now: () => number = Date.now,
+    /** The shared object store (so writes are reported to the Monitor); a private one by default. */
+    store?: ObjectStore,
   ) {
-    this.store = new ObjectStore(db);
+    this.store = store ?? new ObjectStore(db);
   }
 
   /**
@@ -318,11 +320,16 @@ export class UserRepository {
   }
 
   /** Set (or clear) a User's stored image path (Req 3.1, 3.6). */
-  async setImagePath(id: number, path: string | null): Promise<void> {
-    // `image_timestamp` (documented `users` field): when the image was stored,
-    // 0 when the user has none.
-    const imageTimestamp = path === null ? 0 : Math.floor(this.now() / 1000);
+  async setImagePath(id: number, path: string | null, timestamp?: number): Promise<void> {
+    // `image_timestamp` (documented `users` field): when the image was stored
+    // (the caller's `timestamp` when given), 0 when the user has none.
+    const imageTimestamp = path === null ? 0 : (timestamp ?? Math.floor(this.now() / 1000));
     this.db.update(users).set({ imagePath: path, imageTimestamp }).where(eq(users.id, id)).run();
+  }
+
+  /** Set only the documented `image_timestamp` (e.g. a face template enrolled without a photo). */
+  async setImageTimestamp(id: number, timestamp: number): Promise<void> {
+    this.db.update(users).set({ imageTimestamp: timestamp }).where(eq(users.id, id)).run();
   }
 
   /**
