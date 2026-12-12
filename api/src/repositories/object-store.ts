@@ -64,6 +64,18 @@ const BUILT_IN_TABLES = new Set(
   Object.values(OBJECT_REGISTRY).map((d) => getTableName(d.table)),
 );
 
+/** Tables a factory reset must NOT empty (not user data, or emptied elsewhere). */
+const NOT_USER_DATA_TABLES = new Set([
+  'config',
+  'sessions',
+  'device_state',
+  'audit_logs',
+  'interception_log',
+  'wiegand_modes',
+  'custom_objects',
+  'custom_object_fields',
+]);
+
 /** Comparison operators accepted in a `where` constraint (load_objects docs). */
 const OPERATORS = new Set([
   '=',
@@ -665,6 +677,47 @@ export class ObjectStore {
         );
       }
       throw error;
+    }
+  }
+
+  /** Wire column names of an object (built-in or custom), in declaration order. */
+  columnsOf(object: string): string[] {
+    return Object.keys(this.definition(object).columns);
+  }
+
+  /**
+   * Factory reset: drop every custom object and delete all rows of every data
+   * table (built-in objects, their join tables, access logs, ...). Tables that
+   * are not user data are kept: configuration, sessions, device state, audit and
+   * interception logs, the read-only Wiegand lookup, and custom-object metadata
+   * (emptied through {@link CustomObjectSchema.remove}).
+   */
+  wipeData(): void {
+    const sqlite = this.db.$client;
+    const customIds = (sqlite.prepare('SELECT id FROM custom_objects').all() as { id: number }[]).map(
+      (r) => r.id,
+    );
+    if (customIds.length > 0) {
+      this.custom.remove(customIds);
+    }
+    const tables = (
+      sqlite
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+        .all() as { name: string }[]
+    )
+      .map((r) => r.name)
+      .filter((name) => !NOT_USER_DATA_TABLES.has(name));
+    // Children and parents are wiped together, so the order of deletion must not
+    // trip over foreign keys.
+    sqlite.pragma('foreign_keys = OFF');
+    try {
+      sqlite.transaction(() => {
+        for (const table of tables) {
+          sqlite.prepare(`DELETE FROM "${table.replace(/"/g, '""')}"`).run();
+        }
+      })();
+    } finally {
+      sqlite.pragma('foreign_keys = ON');
     }
   }
 

@@ -35,8 +35,11 @@ import {
 } from '../routes/fcgi/session-routes.js';
 import { registerConfigRoutes } from '../routes/fcgi/config-routes.js';
 import { registerObjectRoutes } from '../routes/fcgi/object-routes.js';
+import { registerExportRoutes } from '../routes/fcgi/export-routes.js';
+import { registerSystemRoutes } from '../routes/fcgi/system-routes.js';
 import { registerSchemaRoutes } from '../routes/fcgi/schema-routes.js';
 import { registerControlPanelRoutes } from '../routes/control-panel/control-panel-routes.js';
+import { redactBody } from '../services/redaction.js';
 import { registerInterceptionRoutes } from '../routes/interception/interception-routes.js';
 import { registerAdminRoutes } from '../routes/admin/admin-routes.js';
 import { registerStaticAssets } from '../routes/static.js';
@@ -70,8 +73,33 @@ export interface BuildAppOptions {
 const KNOWN_FCGI_ROUTES: Record<string, ReadonlyArray<'GET' | 'POST'>> = {
   '/login.fcgi': ['POST'],
   '/session_is_valid.fcgi': ['POST'],
+  '/logout.fcgi': ['POST'],
+  '/change_login.fcgi': ['POST'],
   '/set_configuration.fcgi': ['POST'],
   '/get_configuration.fcgi': ['POST'],
+  '/export_object.fcgi': ['POST'],
+  '/export_objects.fcgi': ['POST'],
+  '/export_custom_tables_metadata.fcgi': ['GET'],
+  '/export_afd.fcgi': ['POST'],
+  '/export_audit_logs.fcgi': ['POST'],
+  '/report_generate.fcgi': ['POST'],
+  '/system_information.fcgi': ['POST'],
+  '/reboot.fcgi': ['POST'],
+  '/reboot': ['GET'],
+  '/reboot_recovery.fcgi': ['POST'],
+  '/reset_to_factory_default.fcgi': ['POST'],
+  '/set_system_time.fcgi': ['POST'],
+  '/delete_admins.fcgi': ['POST'],
+  '/recovery_password.fcgi': ['POST'],
+  '/master_password.fcgi': ['POST'],
+  '/request_redirect.fcgi': ['POST'],
+  '/get_oem_code.fcgi': ['GET'],
+  '/set_oem_code.fcgi': ['POST'],
+  '/set_oem_approved_fw.fcgi': ['POST'],
+  '/get_oem_downgrade_approved_versions.fcgi': ['POST'],
+  '/get_ntp_server.fcgi': ['GET'],
+  '/set_ntp_server.fcgi': ['POST'],
+  '/get_ntp_server_status.fcgi': ['GET'],
   '/create_objects.fcgi': ['POST'],
   '/load_objects.fcgi': ['POST'],
   '/modify_objects.fcgi': ['POST'],
@@ -200,7 +228,7 @@ export async function buildApp(
       await container.logger.recordInbound({
         method: request.method,
         path,
-        body: request[RAW_BODY_KEY] ?? '',
+        body: redactBody(path, request[RAW_BODY_KEY] ?? ''),
         truncated: false,
         // timestamp omitted → logger generates ISO 8601 UTC ms (Req 8.1).
       });
@@ -222,10 +250,12 @@ export async function buildApp(
 
   // --- Routes. ---
   const requireSession = makeRequireSession(container);
-  registerSessionRoutes(app, container, resolved);
+  registerSessionRoutes(app, container, requireSession);
   registerConfigRoutes(app, container, requireSession);
   await registerObjectRoutes(app, container, resolved, requireSession);
   registerSchemaRoutes(app, container, requireSession);
+  registerSystemRoutes(app, container, requireSession);
+  registerExportRoutes(app, container, requireSession);
   registerControlPanelRoutes(app, container);
   registerInterceptionRoutes(app, container);
 

@@ -36,6 +36,10 @@ export interface MonitorConfig {
   alive_interval: number;
   /** Whether the device uploads the identification photo (`1`) or not (`0`). */
   enable_photo_upload: 0 | 1;
+  /** `1`: the device follows the address of the last server that contacted it. */
+  infer: 0 | 1;
+  /** `1`: report the `access_events` id on catra_event/door/secbox notifications. */
+  inform_access_event_id: 0 | 1;
 }
 
 /**
@@ -77,12 +81,14 @@ export const DEFAULT_MONITOR_CONFIG: MonitorConfig = {
   path: '',
   alive_interval: 30000,
   enable_photo_upload: 0,
+  infer: 0,
+  inform_access_event_id: 0,
 } as const;
 
 /**
- * The full documented default configuration, keyed by module name. Mirrors the
- * env/config defaults described in the design's Configuration and Deployment
- * section.
+ * The documented default of the `monitor` module, keyed by module name. The
+ * defaults of every other module come from the data-driven catalog
+ * (`config-catalog.ts`, see `defaultsFor`); a test keeps the two in sync.
  */
 export const CONFIG_DEFAULTS: ConfigDefaults = {
   monitor: DEFAULT_MONITOR_CONFIG,

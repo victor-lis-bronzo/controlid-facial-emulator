@@ -362,6 +362,16 @@ const CREATE_TABLE_STATEMENTS: readonly string[] = [
     issued_at INTEGER NOT NULL,
     expires_at INTEGER NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS device_state (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS audit_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    time INTEGER NOT NULL,
+    category TEXT NOT NULL,
+    message TEXT NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS interception_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     direction TEXT NOT NULL,

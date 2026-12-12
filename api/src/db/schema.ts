@@ -414,6 +414,24 @@ export const sessions = sqliteTable('sessions', {
   expiresAt: integer('expires_at').notNull(), // issuedAt + 3600_000
 });
 
+/**
+ * Small key/value store for device-level state that is not a configuration
+ * module: web-interface credentials changed via `change_login.fcgi`, the
+ * system-time offset, NTP servers, OEM code, recovery/master passwords.
+ */
+export const deviceState = sqliteTable('device_state', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+});
+
+/** Device audit log (`export_audit_logs.fcgi`); capped at 25000 rows (rotation). */
+export const auditLogs = sqliteTable('audit_logs', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  time: integer('time').notNull(), // epoch ms (device clock)
+  category: text('category').notNull(), // config|api|usb|network|time|online|menu|boot|push
+  message: text('message').notNull(),
+});
+
 export const interceptionLog = sqliteTable('interception_log', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   direction: text('direction').notNull(), // 'inbound' | 'outbound'
@@ -557,6 +575,8 @@ export const schema = {
   users,
   accessLogs,
   sessions,
+  deviceState,
+  auditLogs,
   interceptionLog,
   // Admin Management Panel additions.
   groups,

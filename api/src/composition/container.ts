@@ -46,6 +46,16 @@ import { PortalService } from '../services/portal-service.js';
 import { TimeZoneService } from '../services/time-zone-service.js';
 import { AccessRuleService } from '../services/access-rule-service.js';
 import { DashboardService } from '../services/dashboard-service.js';
+import { DeviceStateRepository } from '../repositories/device-state-repository.js';
+import { DeviceClock } from '../services/device-clock.js';
+import { AuditService } from '../services/audit-service.js';
+import { CredentialService } from '../services/credential-service.js';
+import { NtpService } from '../services/ntp-service.js';
+import { DEVICE_ADDRESS, SystemService } from '../services/system-service.js';
+import { ExportService } from '../services/export-service.js';
+import { OemService } from '../services/oem-service.js';
+
+import { RedirectService, type RedirectHttpFn } from '../services/redirect-service.js';
 
 /**
  * Optional test seams for {@link buildContainer}. Production callers omit these
@@ -57,8 +67,14 @@ export interface BuildContainerOverrides {
   pushHttpPost?: HttpPostFn;
   /** Injected retry sleep for the PushEngine (no-op in tests). */
   pushSleep?: SleepFn;
-  /** Injected clock (epoch ms) shared by SessionService and SimulationService. */
+  /**
+   * Injected base clock (epoch ms). It feeds the shared {@link DeviceClock}, so
+   * sessions, simulated access logs and the audit log all use it (plus any
+   * offset set through `set_system_time.fcgi`).
+   */
   now?: () => number;
+  /** Injected HTTP client for `request_redirect.fcgi` (avoids real network in tests). */
+  redirectHttp?: RedirectHttpFn;
   /** Injected photo storage (in-memory in tests) instead of the disk-backed default. */
   photoStorage?: PhotoStorage;
 }
@@ -69,6 +85,25 @@ export interface BuildContainerOverrides {
  */
 export interface Container {
   readonly config: ConfigService;
+  /** Device-level key/value state (credentials, clock offset, OEM, ...). */
+  readonly deviceState: DeviceStateRepository;
+  /**
+   * The emulated device clock. Anything that timestamps events (access logs,
+   * decision engine, audit log) should read `clock.now()` rather than
+   * `Date.now()`, so `set_system_time.fcgi` is honored.
+   *
+   * Deliberately NOT on this clock: configuration `updatedAt` and the
+   * interception log timestamps. Those describe the emulator itself (host
+   * time), not the emulated device, so they ignore the device-clock offset.
+   */
+  readonly clock: DeviceClock;
+  readonly audit: AuditService;
+  readonly credentials: CredentialService;
+  readonly ntp: NtpService;
+  readonly system: SystemService;
+  readonly oem: OemService;
+  readonly exports: ExportService;
+  readonly redirect: RedirectService;
   readonly sessions: SessionService;
   readonly logger: InterceptionLogger;
   readonly pushEngine: PushEngine;
@@ -101,8 +136,16 @@ export function buildContainer(
   resolved: ResolvedConfig,
   overrides: BuildContainerOverrides = {},
 ): Container {
-  const config = new ConfigService(db);
-  const sessions = new SessionService(db, overrides.now);
+  const config = new ConfigService(db, { deviceModel: resolved.deviceModel });
+  const deviceState = new DeviceStateRepository(db);
+  const clock = new DeviceClock(overrides.now, deviceState);
+  const audit = new AuditService(db, clock.now);
+  const credentials = new CredentialService(deviceState, {
+    login: resolved.login,
+    password: resolved.password,
+  });
+  const ntp = new NtpService(deviceState);
+  const sessions = new SessionService(db, clock.now);
   const logger = new InterceptionLogger(db);
 
   const pushEngine = new PushEngine({
@@ -117,13 +160,13 @@ export function buildContainer(
   const photos = overrides.photoStorage ?? createPhotoStorage(resolved.dataDir);
 
   const objectStore = new ObjectStore(db);
-  const users = new UserRepository(db, photos);
+  const users = new UserRepository(db, photos, clock.now);
 
   const simulation = new SimulationService({
     pushEngine,
     users,
     deviceId: resolved.deviceId,
-    now: overrides.now,
+    now: clock.now,
   });
 
   // Admin repositories over the same DrizzleDb.
@@ -152,8 +195,49 @@ export function buildContainer(
     accessLogs,
   );
 
+  const system = new SystemService({
+    db,
+    config,
+    sessions,
+    clock,
+    audit,
+    state: deviceState,
+    credentials,
+    objectStore,
+    photos,
+    info: {
+      deviceId: resolved.deviceId,
+      deviceModel: resolved.deviceModel,
+      deviceSerial: resolved.deviceSerial,
+      firmwareVersion: resolved.firmwareVersion,
+      webServerPort: resolved.port,
+    },
+  });
+  const oem = new OemService(deviceState, config, resolved.firmwareVersion);
+  const redirect = new RedirectService(
+    db,
+    { deviceId: resolved.deviceId, address: DEVICE_ADDRESS.ip },
+    overrides.redirectHttp,
+  );
+  const exports = new ExportService({
+    store: objectStore,
+    audit,
+    now: clock.now,
+    deviceSerial: resolved.deviceSerial,
+  });
+  audit.record('boot', 'System boot');
+
   return {
     config,
+    deviceState,
+    clock,
+    audit,
+    credentials,
+    ntp,
+    system,
+    oem,
+    exports,
+    redirect,
     sessions,
     logger,
     pushEngine,

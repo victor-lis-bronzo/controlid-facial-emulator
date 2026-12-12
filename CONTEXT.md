@@ -58,3 +58,19 @@ _Avoid_: Limitation, Known issue
 **Route Gap**:
 Endpoint ou objeto documentado na Access API oficial que ainda não tem implementação no emulador — é item de backlog, não uma divergência permanente.
 _Avoid_: Out of scope, Missing feature
+
+**Device Clock**:
+Relógio do dispositivo emulado: o relógio do host mais um deslocamento persistido (`set_system_time.fcgi`). Carimbos de logs de acesso, sessões e auditoria usam o Device Clock; o log de interceptação e o `updatedAt` da configuração usam o relógio do host.
+_Avoid_: System time, Wall clock
+
+**Audit Log**:
+Registro das ações administrativas e do dispositivo (categorias config, api, usb, network, time, online, menu, boot, push), exportado por `export_audit_logs.fcgi`. Distinto do Access Log (eventos de acesso) e do log de interceptação (tráfego HTTP).
+_Avoid_: Event log
+
+**Device State**:
+Armazenamento chave/valor do estado do dispositivo que não é configuração nem objeto: credenciais web (hash), deslocamento do relógio, servidores NTP, código OEM, senhas de recuperação e mestre.
+_Avoid_: Settings, Metadata
+
+**Config Catalog**:
+Tabela única de dados (`shared/config-catalog.ts`) que define módulo, chave, tipo, padrão, faixa e modelos (iDFace / iDFace Max) de cada parâmetro de `get_configuration` / `set_configuration`. Padrões marcados `mock` quando a documentação não os informa.
+_Avoid_: Config schema, Settings list

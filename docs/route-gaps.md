@@ -86,8 +86,17 @@ uncovered surface is the action endpoints listed below, not object CRUD.
 
 ## Action endpoints (not object CRUD)
 
-Also documented by the official API but not yet implemented, and out of
-scope for this file's object-coverage table: `execute_actions.fcgi`
-(door/sec_box/open_collector/catra), `door_state.fcgi`, `reboot.fcgi`,
-`gpio_state.fcgi`, message-to-screen, network settings, report export,
-remote access authorization, `logout.fcgi`.
+Implemented for iDFace / iDFace Max (PR for #108, #113, #114, #115): `logout`,
+`change_login`, `get/set_configuration` (per-model catalog), `get/set_ntp_server`,
+`get_ntp_server_status`, `system_information`, `reboot` (+ `GET /reboot`),
+`reboot_recovery`, `reset_to_factory_default`, `set_system_time`, `delete_admins`,
+`recovery_password`, `master_password`, `request_redirect`, the OEM endpoints
+(`get_oem_code`, `set_oem_code`, `set_oem_approved_fw`,
+`get_oem_downgrade_approved_versions`), `export_object`, `export_objects`,
+`export_custom_tables_metadata`, `export_afd`, `export_audit_logs` and
+`report_generate`.
+
+Still documented but not implemented (Route Gaps): `execute_actions.fcgi`
+(door/sec_box/open_collector/catra), `door_state.fcgi`, `gpio_state.fcgi`,
+message-to-screen, network settings, remote access authorization, and the
+push-delivery variant of the exports.

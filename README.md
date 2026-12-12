@@ -82,6 +82,13 @@ documented default, so the container runs with zero configuration.
 | `EMULATOR_DEVICE_ID` | Synthetic `device_id` used in payloads         | integer                             | a generated synthetic id                         |
 | `EMULATOR_LOGIN`     | Admin username for `/login.fcgi`               | string, ≤ 64 characters             | `admin`                                          |
 | `EMULATOR_PASSWORD`  | Admin password for `/login.fcgi`               | string, ≤ 64 characters             | `admin`                                          |
+| `EMULATOR_DEVICE_MODEL` | Emulated model; selects the configuration catalog, license limits and `device_two_names` | `idface` \| `idface-max` (case and `_`/`-` tolerant) | `idface` (an invalid value aborts startup) |
+| `EMULATOR_DEVICE_SERIAL` | Serial reported by `system_information.fcgi` and used in the AFD file name | string                | `IDFC`/`IDFM` + the device id padded to 10 digits |
+| `EMULATOR_FIRMWARE_VERSION` | Firmware version reported by `system_information.fcgi` and used by the OEM firmware rules | `major.minor.patch` | `6.24.0` (idface) / `7.14.0` (idface-max) |
+
+Only the **iDFace** and **iDFace Max** models are emulated; configuration parameters and
+endpoints that exist only for other products (catra, OSDP readers, SecBox / dual-sided
+devices, UHF, opening times) are out of scope and not implemented.
 
 > **Security note.** The default `admin`/`admin` credentials mirror the device defaults for
 > fidelity. This is a development tool — do not expose it to untrusted networks.
@@ -130,6 +137,23 @@ token (passed as `?session=<token>`); the token TTL is 3600 seconds.
 | `/user_set_image.fcgi`      | POST       | Yes  | Upload a user's face image (multipart)                         |
 | `/user_destroy_image.fcgi`  | POST       | Yes  | Remove a user's stored face image                               |
 | `/new_user_identified.fcgi` | POST       | No   | Online-identification callback returning the reply message     |
+| `/logout.fcgi`, `/change_login.fcgi` | POST | Yes | End the session; change the web login/password (persisted in persistent mode) |
+| `/get_ntp_server.fcgi`, `/set_ntp_server.fcgi`, `/get_ntp_server_status.fcgi` | GET / POST / GET | Yes | NTP servers and status |
+| `/system_information.fcgi`  | POST       | Yes  | Uptime, time, memory, license, network, serial, firmware       |
+| `/reboot.fcgi`, `/reboot` (GET, session-less, needs `general.url_reboot_enabled=1`), `/reboot_recovery.fcgi` | POST / GET | Yes / No | Reboot (ends every session, restarts uptime) |
+| `/reset_to_factory_default.fcgi` | POST  | Yes  | Wipe data and restore defaults (`keep_all_config`, `keep_network_info`, `keep_osdp_info`) |
+| `/set_system_time.fcgi`     | POST       | Yes  | Shift the device clock (used by access-log timestamps)         |
+| `/delete_admins.fcgi`       | POST       | Yes  | Remove every administrator role                                |
+| `/recovery_password.fcgi`, `/master_password.fcgi` | POST | Yes | Update-mode and master passwords                       |
+| `/request_redirect.fcgi`    | POST       | Yes  | Forward a call to another device (`device_id` or `address`+`login`+`password`) |
+| `/get_oem_code.fcgi`, `/set_oem_code.fcgi`, `/set_oem_approved_fw.fcgi`, `/get_oem_downgrade_approved_versions.fcgi` | GET / POST | Yes | OEM code and approved firmware |
+| `/export_object.fcgi`, `/export_objects.fcgi`, `/export_custom_tables_metadata.fcgi` | POST / POST / GET | Yes | CSV exports of stored tables and custom-table schema |
+| `/export_afd.fcgi`, `/export_audit_logs.fcgi`, `/report_generate.fcgi` | POST | Yes | AFD file, audit log text, configurable CSV report |
+
+`get_configuration.fcgi` / `set_configuration.fcgi` are driven by a per-model parameter
+catalog (`api/src/shared/config-catalog.ts`): known keys are type/range checked, unknown
+keys and modules are rejected, writes are all-or-nothing. `session_is_valid.fcgi` accepts the
+session in the query string as well as in the body.
 
 Validation follows the reference API: an invalid body (bad JSON, missing required field, or
 wrong field type) returns `400` with an `error-description`; an unknown path returns `404`;
@@ -157,7 +181,7 @@ The `/api/simulate/*` endpoints trigger simulated access events directly (there 
 currently no panel UI for this — see [WebGUI](#webgui) below):
 
 ```bash
-curl -X POST localhost:8080/api/simulate/authorized -H 'content-type: application/json' -d '{"identityId":1}'
+curl -X POST localhost:8080/api/simulate/authorized -H 'content-type: application/json' -d '{"userId":1}'
 curl -X POST localhost:8080/api/simulate/denied
 curl -X POST localhost:8080/api/simulate/keep-alive
 ```
@@ -356,6 +380,77 @@ is called out here so you can distinguish emulated behavior from the reference:
   report `joins: {}` in `object_metadata.fcgi`, and their field types are the documented
   ones. `object_remove` ignores unknown ids; `object_remove_fields` returns only the ids it
   removed.
+- **Configuration catalog defaults.** Each catalog parameter is marked `doc` (default taken
+  from the documentation) or `mock` (the docs state none; a plausible value is used).
+  `monitor.path` defaults to `''` (the docs example says `api/notifications`) and
+  `monitor.request_timeout` keeps its legacy string form. Integer values are accepted as
+  numbers or numeric strings and stored normalized (the `monitor` module stays strict).
+  Cross-parameter constraints (e.g. the `rfid` 40-bit rule, a single HID format) are not
+  enforced; the relay / door-sensor / interlock parameters are expanded for N = 1–4
+  regardless of model; `light_threshold_led_activation` accepts 0–100 (the docs describe
+  0–3 but their own example sends `"40"`); `relayN_timeout` is only checked to be >= 0 (the
+  docs give an example, not a range); `show_logo` is 0–8 (documented); parameters the docs
+  list for HID / "Max" are treated as iDFace Max-only. The `osdp` module and the
+  non-`catra_*` keys of `sec_box` are in the catalog for both models (the docs attribute
+  them to iDFace); only the `catra_*` keys, `card_readerN`, `uhf`, `gpio` and the
+  other catra/fingerprint parameters are skipped. `osdp.pd_address`, `osdp.baud_rate`,
+  `osdp.auto_keypad_timeout`, `sec_box.wiegand_out_size` and `sec_box.v2_check_timeout`
+  have no documented default (mock).
+  `general.oem_approved_fw` is read-only through `set_configuration` and changes only via
+  `set_oem_approved_fw.fcgi`. `set_configuration` writes an audit entry listing key names
+  only, never values.
+- **NTP.** `set_ntp_server` requires `server1`; `get_ntp_server_status` is a mock
+  (`true` whenever `server1` is set) — no time is ever fetched from an NTP server.
+- **`system_information.fcgi` values.** Memory sizes, license counts, MAC (derived from the
+  device id), IP / netmask / gateway / DNS, hostname, 802.1x block, `secbox_version` and
+  `iDCloud_code` are fixed mock values. `daylight_savings_time_active` is derived from the
+  `general.daylight_savings_time_*` configuration and the device clock.
+- **Reboot.** Only ends sessions, restarts the uptime counter and writes a `boot` audit
+  entry; nothing is dispatched to the monitor. `reboot_recovery.fcgi` is a plain reboot
+  (there is no real update mode).
+- **Factory reset.** Wipes every object table, custom tables, photos, access and audit logs;
+  unless `keep_all_config`, it restores configuration defaults, NTP, recovery / master
+  passwords and the web credentials to `admin`/`admin` (not the `EMULATOR_LOGIN` /
+  `EMULATOR_PASSWORD` values) and resets the clock offset. The OEM code is preserved, as
+  documented. Photos are deleted after the database wipe, so a failure leaves orphan files,
+  never users pointing at missing images. `keep_network_info` / `keep_osdp_info` are accepted and ignored (the emulator
+  has no network or OSDP state).
+- **`set_system_time.fcgi`.** The wall-clock fields are read as UTC and applied as an offset
+  to the (injectable) host clock; the offset survives restarts in persistent mode. The
+  simulated access logs and `last_access` use this device clock.
+- **Secrets in the interception log.** Bodies of `login`, `change_login`,
+  `master_password`, `recovery_password`, `set_oem_code`, `set_oem_approved_fw`,
+  `request_redirect` and `user_hash_password`, and secret-like keys (`password`, `secret`,
+  `license`, `oem_code`, ...) in the `onvif`, `pjsip`, `push_server`, `monitor` and
+  `online_client` modules of `set_configuration`, are stored as `[REDACTED]`. Everything else
+  is recorded as received. `change_login` also ends every other session.
+- **`delete_admins.fcgi`.** Removes the `user_roles` rows with the administrator role; the
+  web login used by `login.fcgi` is not affected.
+- **Recovery / master passwords.** The recovery password must be 6 digits and not
+  `001818`; it is stored only as a salted hash. The master password starts as a generated
+  default and its hash/salt use the emulator's SHA-256 scheme (not interchangeable with a
+  device's).
+- **OEM license.** The real license is derived by Control iD from the serial number and
+  code; the emulator accepts any 10-character alphanumeric license. The downgrade list is
+  synthetic (two earlier releases of the current major).
+- **`request_redirect.fcgi`.** Logs in on the target through `/login.fcgi` and relays the
+  call over plain HTTP. The target must be a bare IP or `host[:port]`; loopback,
+  link-local, unspecified and multicast addresses, this host's own interface addresses
+  and host names resolving to them are refused (400), HTTP redirects are never followed,
+  and the relayed response is capped at 10 MB. Host names are connected to through the
+  address they were validated as. For `device_id` the `devices` table holds no credentials, so
+  `admin`/`admin` is used. The emulator's own address is the mock `192.168.0.129`.
+  Unreachable targets or refused logins return `502`.
+- **Exports.** Layouts the docs do not detail are approximations: CSV is RFC 4180 with `\n`
+  line ends; `export_objects.fcgi` writes the custom-tables metadata block, then for each
+  table a line with its name, the header, the rows and an empty line; AFD files (Portaria
+  595 by default, 671 with `mode=671`) are simplified (header, granted-access punches
+  with NSR = access-log id, trailer; employer fields zeroed) with CRLF line ends;
+  `export_audit_logs.fcgi` writes `YYYY-MM-DD HH:MM:SS [category] message` lines in
+  English, and treats omitted category flags as "all"; the push-delivery variant of the
+  exports is not implemented (not in the referenced documentation). `report_generate.fcgi`
+  does not resolve columns of other objects (they render empty) and `format.format`
+  supports `%Y %m %d %H %M %S` on epoch seconds (UTC).
 
 ---
 

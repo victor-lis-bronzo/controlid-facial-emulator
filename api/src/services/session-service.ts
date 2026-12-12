@@ -17,7 +17,7 @@
  * sessions", Requirement 2, and Correctness Property 3.
  */
 import { randomBytes } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, ne } from 'drizzle-orm';
 import type { DrizzleDb } from '../db/connection.js';
 import { sessions } from '../db/schema.js';
 import type { SessionToken } from '../shared/index.js';
@@ -113,6 +113,31 @@ export class SessionService {
     }
 
     return 'valid';
+  }
+
+  /**
+   * Invalidate one session (`logout.fcgi`). Idempotent: unknown tokens are
+   * ignored.
+   */
+  public async revoke(token: string | undefined): Promise<void> {
+    if (token === undefined || !TOKEN_PATTERN.test(token)) {
+      return;
+    }
+    this.db.delete(sessions).where(eq(sessions.token, token)).run();
+  }
+
+  /** Invalidate every session except `keep` (credential change). */
+  public async revokeExcept(keep: string | undefined): Promise<void> {
+    if (keep === undefined || !TOKEN_PATTERN.test(keep)) {
+      this.db.delete(sessions).run();
+      return;
+    }
+    this.db.delete(sessions).where(ne(sessions.token, keep)).run();
+  }
+
+  /** Invalidate every session (reboot / factory reset). */
+  public async revokeAll(): Promise<void> {
+    this.db.delete(sessions).run();
   }
 
   /**

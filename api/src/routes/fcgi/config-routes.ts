@@ -1,16 +1,18 @@
 /**
- * Configuration `.fcgi` routes (task 12.2) — both protected by a valid session.
+ * Configuration `.fcgi` routes — all protected by a valid session.
  *
  *   - `POST /set_configuration.fcgi` (Req 3.1, 3.2): delegates the request body
  *     (a module→patch map) to {@link ConfigService.set}, which validates
- *     all-or-nothing and throws a `ValidationError` naming the rejected key on
- *     failure (mapped to `400` + `error-description` by the global error
- *     handler). Success returns `{}`.
+ *     all-or-nothing against the parameter catalog and throws a
+ *     `ValidationError` naming the rejected key on failure (mapped to `400` +
+ *     `error-description` by the global error handler). Success returns `{}`.
  *   - `POST /get_configuration.fcgi` (Req 3.3, 3.4): the body maps module →
  *     `string[]` of keys; returns each requested module's values as the device
  *     does — stringified (the device returns config values as strings).
+ *   - `GET /get_ntp_server.fcgi`, `POST /set_ntp_server.fcgi`,
+ *     `GET /get_ntp_server_status.fcgi`: NTP server addresses and status.
  *
- * Handlers are thin translators over {@link ConfigService}.
+ * Handlers are thin translators over {@link ConfigService} / {@link NtpService}.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerHookHandler } from 'fastify';
 import type { Container } from '../../composition/container.js';
@@ -36,7 +38,7 @@ function stringifyConfigValue(value: unknown): string {
 }
 
 /**
- * Register the configuration routes on the app. Both are guarded by the shared
+ * Register the configuration routes on the app. All are guarded by the shared
  * `requireSession` preHandler (Req 2.5).
  */
 export function registerConfigRoutes(
@@ -63,6 +65,17 @@ export function registerConfigRoutes(
       // ConfigService.set validates all-or-nothing and throws ValidationError
       // (→ 400 naming the rejected key) when anything is invalid (Req 3.2).
       await container.config.set(patch as ConfigPatch);
+
+      // Audit trail: names only, never values (some are credentials).
+      const changed = Object.entries(patch).flatMap(([module, values]) =>
+        Object.keys(values as Record<string, unknown>).map((key) => `${module}.${key}`),
+      );
+      if (changed.length > 0) {
+        container.audit.record('config', `Configuration changed: ${changed.join(', ')}`);
+        if (changed.includes('general.usb_port_enabled')) {
+          container.audit.record('usb', 'USB port setting changed');
+        }
+      }
 
       reply.type('application/json');
       return {};
@@ -106,6 +119,39 @@ export function registerConfigRoutes(
 
       reply.type('application/json');
       return response;
+    },
+  );
+
+  app.get(
+    '/get_ntp_server.fcgi',
+    { preHandler: requireSession },
+    async (_request: FastifyRequest, reply: FastifyReply) => {
+      reply.type('application/json');
+      return container.ntp.get();
+    },
+  );
+
+  app.post(
+    '/set_ntp_server.fcgi',
+    { preHandler: requireSession },
+    async (request: FastifyRequest, reply: FastifyReply): Promise<Record<string, never>> => {
+      const body = request.body;
+      if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+        throw new BadRequestError('set_ntp_server requires a JSON object with server1.');
+      }
+      container.ntp.set(body as Record<string, unknown>);
+      container.audit.record('config', 'NTP server changed');
+      reply.type('application/json');
+      return {};
+    },
+  );
+
+  app.get(
+    '/get_ntp_server_status.fcgi',
+    { preHandler: requireSession },
+    async (_request: FastifyRequest, reply: FastifyReply) => {
+      reply.type('application/json');
+      return { server_status: container.ntp.status() };
     },
   );
 }
