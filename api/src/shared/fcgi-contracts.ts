@@ -109,7 +109,17 @@ export interface CreateObjectsResponse {
  */
 export interface LoadObjectsRequest {
   object: string;
-  where?: Record<string, unknown>;
+  /**
+   * Documented `{ object: { field: value | { op: value } } }`, the flat
+   * `{ field: value }` form, or an array of `{ object, field, operator, value }`.
+   */
+  where?: Record<string, unknown> | Record<string, unknown>[];
+  fields?: string[];
+  limit?: number;
+  offset?: number;
+  order?: (string | { object?: string; field: string })[];
+  group?: (string | { object?: string; field: string })[];
+  join?: 'LEFT' | 'INNER';
 }
 
 /**
@@ -135,6 +145,36 @@ export interface ModifyObjectsRequest {
 /** `POST /modify_objects.fcgi` response: `{ "changes": 1 }`. */
 export interface ModifyObjectsResponse {
   changes: number;
+}
+
+/* -------------------------------------------------------------------------- */
+/* /create_or_modify_objects.fcgi                                              */
+/* -------------------------------------------------------------------------- */
+
+/** `POST /create_or_modify_objects.fcgi` request. */
+export interface CreateOrModifyObjectsRequest {
+  object: string;
+  values: Record<string, unknown>[];
+}
+
+/** `POST /create_or_modify_objects.fcgi` response: `{ "changes": 1 }`. */
+export interface CreateOrModifyObjectsResponse {
+  changes: number;
+}
+
+/* -------------------------------------------------------------------------- */
+/* /user_hash_password.fcgi                                                    */
+/* -------------------------------------------------------------------------- */
+
+/** `POST /user_hash_password.fcgi` request: `{ "password": "abc123" }`. */
+export interface UserHashPasswordRequest {
+  password: string;
+}
+
+/** `POST /user_hash_password.fcgi` response: the hash and the salt used. */
+export interface UserHashPasswordResponse {
+  password: string;
+  salt: string;
 }
 
 /* -------------------------------------------------------------------------- */

@@ -8,9 +8,14 @@
  *
  *   - `POST /create_objects.fcgi`  → `{ ids }`                       (Req 4.1)
  *   - `POST /load_objects.fcgi`    → `{ [object]: rows }` (empty `[]` when none;
- *                                     bad filter → 400 naming param, Req 4.2/4.4/4.5)
+ *                                     bad filter → 400 naming param, Req 4.2/4.4/4.5);
+ *                                     supports `where` (nested/flat/array, with
+ *                                     operators), `fields`, `limit`, `offset`,
+ *                                     `order`, `group`
  *   - `POST /modify_objects.fcgi`  → `{ changes }`
  *   - `POST /destroy_objects.fcgi` → `{ changes }`
+ *   - `POST /create_or_modify_objects.fcgi` → `{ changes }` (upsert on the id)
+ *   - `POST /user_hash_password.fcgi` → `{ password, salt }`
  *   - `GET|POST /user_get_image.fcgi?user_id=` → octet-stream bytes, or `404`
  *     with `error-description` when the user has no stored image (documented
  *     choice: the emulator ships no image bytes, so this returns 404; see the
@@ -46,7 +51,10 @@ import {
   type LoadObjectsResponse,
   type ModifyObjectsResponse,
   type NewUserIdentifiedResponse,
+  type UserHashPasswordResponse,
 } from '../../shared/index.js';
+import type { LoadOptions } from '../../repositories/object-store.js';
+import { hashPassword } from '../../services/password-hash.js';
 import { BadRequestError, HttpError } from '../errors.js';
 import {
   ACCEPTED_FORMATS_MESSAGE,
@@ -90,6 +98,41 @@ function requireObjectMap(
   return value as Record<string, unknown>;
 }
 
+/** Require a `where` that is an object (nested/flat form) or an array of constraints. */
+function requireWhere(value: unknown): unknown {
+  if (value === null || value === undefined) {
+    throw new BadRequestError("Missing required field: 'where'.");
+  }
+  if (typeof value !== 'object') {
+    throw new BadRequestError("Field 'where' must be an object.");
+  }
+  return value;
+}
+
+/** Optional non-negative integer body field (`limit`, `offset`). */
+function optionalCount(body: Record<string, unknown>, field: string): number | undefined {
+  const value = body[field];
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+    throw new BadRequestError(`Field '${field}' must be a non-negative integer.`);
+  }
+  return value;
+}
+
+/** Optional array body field. */
+function optionalArray(body: Record<string, unknown>, field: string): unknown[] | undefined {
+  const value = body[field];
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  if (!Array.isArray(value)) {
+    throw new BadRequestError(`Field '${field}' must be an array.`);
+  }
+  return value;
+}
+
 /**
  * Register the object/log/biometry routes. `requireSession` guards every route
  * except `new_user_identified` (the device callback).
@@ -125,12 +168,36 @@ export async function registerObjectRoutes(
     async (request: FastifyRequest, reply: FastifyReply): Promise<LoadObjectsResponse> => {
       const body = (request.body ?? {}) as Record<string, unknown>;
       const object = requireObject(body);
-      const where =
-        body.where === undefined
-          ? undefined
-          : requireObjectMap(body.where, 'where');
+      const where = body.where === undefined ? undefined : requireWhere(body.where);
+      const options: LoadOptions = {};
+      const fields = optionalArray(body, 'fields');
+      if (fields !== undefined) {
+        if (!fields.every((f): f is string => typeof f === 'string')) {
+          throw new BadRequestError("Field 'fields' must be an array of strings.");
+        }
+        options.fields = fields;
+      }
+      const limit = optionalCount(body, 'limit');
+      if (limit !== undefined) {
+        options.limit = limit;
+      }
+      const offset = optionalCount(body, 'offset');
+      if (offset !== undefined) {
+        options.offset = offset;
+      }
+      const order = optionalArray(body, 'order');
+      if (order !== undefined) {
+        options.order = order as LoadOptions['order'];
+      }
+      const group = optionalArray(body, 'group');
+      if (group !== undefined) {
+        options.group = group as LoadOptions['group'];
+      }
+      if (body.join !== undefined && body.join !== null) {
+        options.join = String(body.join);
+      }
       // Unrecognized filter keys throw a repo ValidationError → 400 (Req 4.5).
-      const rows = await container.objectStore.load(object, where);
+      const rows = await container.objectStore.load(object, where, options);
       reply.type('application/json');
       // Keyed by object name; empty collection when none match (Req 4.2).
       return { [object]: rows };
@@ -144,7 +211,7 @@ export async function registerObjectRoutes(
       const body = (request.body ?? {}) as Record<string, unknown>;
       const object = requireObject(body);
       const values = requireObjectMap(body.values, 'values');
-      const where = requireObjectMap(body.where, 'where');
+      const where = requireWhere(body.where);
       const result = await container.objectStore.modify(object, values, where);
       reply.type('application/json');
       return { changes: result.changes };
@@ -157,13 +224,14 @@ export async function registerObjectRoutes(
     async (request: FastifyRequest, reply: FastifyReply): Promise<DestroyObjectsResponse> => {
       const body = (request.body ?? {}) as Record<string, unknown>;
       const object = requireObject(body);
-      const where = requireObjectMap(body.where, 'where');
+      const where = requireWhere(body.where);
 
       if (object === 'users') {
         const matchingUsers = await container.objectStore.load('users', where);
         for (const u of matchingUsers) {
-          if (typeof u.id === 'number') {
-            await container.photos.delete(u.id);
+          const userId = Number(u.id);
+          if (Number.isInteger(userId)) {
+            await container.photos.delete(userId);
           }
         }
       }
@@ -171,6 +239,41 @@ export async function registerObjectRoutes(
       const result = await container.objectStore.destroy(object, where);
       reply.type('application/json');
       return { changes: result.changes };
+    },
+  );
+
+  // Upsert: creates when the id does not exist yet (or is omitted), otherwise
+  // modifies the existing object.
+  app.post(
+    '/create_or_modify_objects.fcgi',
+    { preHandler: requireSession },
+    async (request: FastifyRequest, reply: FastifyReply): Promise<ModifyObjectsResponse> => {
+      const body = (request.body ?? {}) as Record<string, unknown>;
+      const object = requireObject(body);
+      const values = body.values;
+      if (!Array.isArray(values) || !values.every((v) => v !== null && typeof v === 'object' && !Array.isArray(v))) {
+        throw new BadRequestError("Field 'values' must be an array of records.");
+      }
+      const result = await container.objectStore.createOrModify(
+        object,
+        values as Record<string, unknown>[],
+      );
+      reply.type('application/json');
+      return { changes: result.changes };
+    },
+  );
+
+  // Hash of a plain-text user password + the random salt used to produce it.
+  app.post(
+    '/user_hash_password.fcgi',
+    { preHandler: requireSession },
+    async (request: FastifyRequest, reply: FastifyReply): Promise<UserHashPasswordResponse> => {
+      const body = (request.body ?? {}) as Record<string, unknown>;
+      if (typeof body.password !== 'string') {
+        throw new BadRequestError("Missing or invalid required field: 'password'.");
+      }
+      reply.type('application/json');
+      return hashPassword(body.password);
     },
   );
 
