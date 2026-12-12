@@ -54,6 +54,8 @@ import { NtpService } from '../services/ntp-service.js';
 import { DEVICE_ADDRESS, SystemService } from '../services/system-service.js';
 import { ExportService } from '../services/export-service.js';
 import { OemService } from '../services/oem-service.js';
+import { DeviceHardware, type Schedule } from '../services/device-hardware.js';
+import { DiagnosticsService } from '../services/diagnostics-service.js';
 
 import { RedirectService, type RedirectHttpFn } from '../services/redirect-service.js';
 
@@ -77,6 +79,8 @@ export interface BuildContainerOverrides {
   redirectHttp?: RedirectHttpFn;
   /** Injected photo storage (in-memory in tests) instead of the disk-backed default. */
   photoStorage?: PhotoStorage;
+  /** Injected timer for the mocked hardware's real-time effects (relay auto-close notification). */
+  hardwareSchedule?: Schedule;
 }
 
 /**
@@ -110,6 +114,10 @@ export interface Container {
   readonly objectStore: ObjectStore;
   readonly users: UserRepository;
   readonly simulation: SimulationService;
+  /** The mocked physical device: relays/doors, GPIO, screen, buzzer, HID reader, alarm. */
+  readonly hardware: DeviceHardware;
+  /** Mock network/log diagnostics (never performs real network I/O). */
+  readonly diagnostics: DiagnosticsService;
   // --- Admin Management Panel additions (task 6.2). ---
   readonly photos: PhotoStorage;
   readonly groups: GroupService;
@@ -225,6 +233,22 @@ export function buildContainer(
     now: clock.now,
     deviceSerial: resolved.deviceSerial,
   });
+  const hardware = new DeviceHardware({
+    config,
+    objects: objectStore,
+    accessLogs: users,
+    push: pushEngine,
+    now: clock.now,
+    deviceId: resolved.deviceId,
+    deviceModel: resolved.deviceModel,
+    schedule: overrides.hardwareSchedule,
+  });
+  const diagnostics = new DiagnosticsService({
+    config,
+    audit,
+    reachable: () => hardware.connectionReachable(),
+    now: clock.now,
+  });
   audit.record('boot', 'System boot');
 
   return {
@@ -244,6 +268,8 @@ export function buildContainer(
     objectStore,
     users,
     simulation,
+    hardware,
+    diagnostics,
     photos,
     groups,
     portals,
