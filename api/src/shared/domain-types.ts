@@ -78,13 +78,19 @@ export interface SessionToken {
  * - `7`  → access granted
  * - `6`  → access denied
  * - `3`  → not identified
+ * - `10` → access not identified (portal opened through the API, no reason)
  * - `11` → REX / botoeira (request-to-exit button)
+ * - `12` → access through the web interface
  */
 export const ACCESS_EVENT = {
   granted: 7,
   denied: 6,
   not_identified: 3,
+  /** Door opened through the API with no reason given (`execute_actions`). */
+  api_opened: 10,
   rex: 11,
+  /** Door opened through the web interface / a "web command" reason. */
+  web: 12,
 } as const;
 
 /** The numeric access-event code values (e.g. `7 | 6 | 3 | 11`). */
