@@ -52,6 +52,7 @@ import { AuditService } from '../services/audit-service.js';
 import { CredentialService } from '../services/credential-service.js';
 import { NtpService } from '../services/ntp-service.js';
 import { DEVICE_ADDRESS, SystemService } from '../services/system-service.js';
+import { ExportService } from '../services/export-service.js';
 import { OemService } from '../services/oem-service.js';
 
 import { RedirectService, type RedirectHttpFn } from '../services/redirect-service.js';
@@ -97,6 +98,7 @@ export interface Container {
   readonly ntp: NtpService;
   readonly system: SystemService;
   readonly oem: OemService;
+  readonly exports: ExportService;
   readonly redirect: RedirectService;
   readonly sessions: SessionService;
   readonly logger: InterceptionLogger;
@@ -213,6 +215,12 @@ export function buildContainer(
     { deviceId: resolved.deviceId, address: DEVICE_ADDRESS.ip },
     overrides.redirectHttp,
   );
+  const exports = new ExportService({
+    store: objectStore,
+    audit,
+    now: clock.now,
+    deviceSerial: resolved.deviceSerial,
+  });
   audit.record('boot', 'System boot');
 
   return {
@@ -224,6 +232,7 @@ export function buildContainer(
     ntp,
     system,
     oem,
+    exports,
     redirect,
     sessions,
     logger,

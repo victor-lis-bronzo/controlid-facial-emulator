@@ -285,8 +285,11 @@ describe('reset_to_factory_default.fcgi', () => {
     await post(h, '/object_add.fcgi', token, {
       object: 'visits',
       name: 'Visits',
-      fields: [{ name: 'who', type: 'TEXT', constraint: 'NONE' }],
+      fields: [{ column_name: 'who', name: 'Who', type: 'TEXT', constraint: 'NONE' }],
     });
+    expect((await post(h, '/object_metadata.fcgi', token, { filter: 'custom' })).body).toHaveProperty(
+      'visits',
+    );
     await post(h, '/set_configuration.fcgi', token, {
       general: { beep_enabled: '0' },
       monitor: { hostname: 'h', port: '1', path: 'p' },

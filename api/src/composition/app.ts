@@ -35,6 +35,7 @@ import {
 } from '../routes/fcgi/session-routes.js';
 import { registerConfigRoutes } from '../routes/fcgi/config-routes.js';
 import { registerObjectRoutes } from '../routes/fcgi/object-routes.js';
+import { registerExportRoutes } from '../routes/fcgi/export-routes.js';
 import { registerSystemRoutes } from '../routes/fcgi/system-routes.js';
 import { registerSchemaRoutes } from '../routes/fcgi/schema-routes.js';
 import { registerControlPanelRoutes } from '../routes/control-panel/control-panel-routes.js';
@@ -75,6 +76,12 @@ const KNOWN_FCGI_ROUTES: Record<string, ReadonlyArray<'GET' | 'POST'>> = {
   '/change_login.fcgi': ['POST'],
   '/set_configuration.fcgi': ['POST'],
   '/get_configuration.fcgi': ['POST'],
+  '/export_object.fcgi': ['POST'],
+  '/export_objects.fcgi': ['POST'],
+  '/export_custom_tables_metadata.fcgi': ['GET'],
+  '/export_afd.fcgi': ['POST'],
+  '/export_audit_logs.fcgi': ['POST'],
+  '/report_generate.fcgi': ['POST'],
   '/system_information.fcgi': ['POST'],
   '/reboot.fcgi': ['POST'],
   '/reboot': ['GET'],
@@ -247,6 +254,7 @@ export async function buildApp(
   await registerObjectRoutes(app, container, resolved, requireSession);
   registerSchemaRoutes(app, container, requireSession);
   registerSystemRoutes(app, container, requireSession);
+  registerExportRoutes(app, container, requireSession);
   registerControlPanelRoutes(app, container);
   registerInterceptionRoutes(app, container);
 

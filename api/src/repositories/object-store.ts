@@ -680,6 +680,11 @@ export class ObjectStore {
     }
   }
 
+  /** Wire column names of an object (built-in or custom), in declaration order. */
+  columnsOf(object: string): string[] {
+    return Object.keys(this.definition(object).columns);
+  }
+
   /**
    * Factory reset: drop every custom object and delete all rows of every data
    * table (built-in objects, their join tables, access logs, ...). Tables that

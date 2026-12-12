@@ -270,6 +270,42 @@ export class CustomObjectSchema {
     return out;
   }
 
+  /** Schema of every custom object with its table id/label, for `export_custom_tables_metadata.fcgi`. */
+  describe(): {
+    id: number;
+    object: string;
+    name: string;
+    fields: {
+      column_name: string;
+      default_value: string;
+      type: string;
+      constraint: 'NONE' | 'NOT_NULL';
+      unique: boolean;
+      name: string;
+      fk_object: string;
+      fk_field: string;
+    }[];
+  }[] {
+    const objects = this.sqlite.prepare('SELECT * FROM custom_objects ORDER BY id').all() as ObjectRow[];
+    return objects
+      .filter((o) => !this.shadowed(o.object))
+      .map((o) => ({
+        id: o.id,
+        object: o.object,
+        name: o.name,
+        fields: this.fieldRows(o.id).map((f) => ({
+          column_name: f.column_name,
+          default_value: f.default_value === null ? '' : String(JSON.parse(f.default_value)),
+          type: f.type,
+          constraint: f.not_null === 1 ? ('NOT_NULL' as const) : ('NONE' as const),
+          unique: f.is_unique === 1,
+          name: f.name,
+          fk_object: f.fk_object ?? '',
+          fk_field: f.fk_field ?? '',
+        })),
+      }));
+  }
+
   // ----- writes -------------------------------------------------------------
 
   /** `object_add.fcgi`: returns the id of the created table. */
