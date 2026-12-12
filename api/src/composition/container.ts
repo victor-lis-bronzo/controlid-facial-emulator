@@ -91,6 +91,10 @@ export interface Container {
    * The emulated device clock. Anything that timestamps events (access logs,
    * decision engine, audit log) should read `clock.now()` rather than
    * `Date.now()`, so `set_system_time.fcgi` is honored.
+   *
+   * Deliberately NOT on this clock: configuration `updatedAt` and the
+   * interception log timestamps. Those describe the emulator itself (host
+   * time), not the emulated device, so they ignore the device-clock offset.
    */
   readonly clock: DeviceClock;
   readonly audit: AuditService;

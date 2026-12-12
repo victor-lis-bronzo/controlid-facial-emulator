@@ -30,7 +30,10 @@ The emulator operates in two modes defined by `EMULATOR_STATE_MODE`:
 - `README.md` (Lines 87-95)
 
 ### 2. Database Schema
-The database uses SQLite and models device internal state with nine main tables:
+The database uses SQLite and models device internal state with these main tables
+(plus `device_state`, a key/value store for the web credentials, clock offset, NTP,
+OEM code and recovery/master passwords, and `audit_logs`, the device audit log
+behind `export_audit_logs.fcgi`):
 - `config`: Stores configuration modules as JSON blobs.
 - `users`: Stores user identities (id, registration, name, password, imagePath).
 - `accessLogs`: Logs of biometric access events (event type, identifiers).
@@ -54,8 +57,10 @@ divergences — see [CONTEXT.md](../CONTEXT.md) for the distinction.
 
 ### 3. Emulated API (`.fcgi`)
 The emulator provides high-fidelity API endpoints matching the Control-iD specifications:
-- **Session Management**: `/login.fcgi`, `/session_is_valid.fcgi`
-- **Configuration**: `/set_configuration.fcgi`, `/get_configuration.fcgi`
+- **Session Management**: `/login.fcgi`, `/session_is_valid.fcgi`, `/logout.fcgi`, `/change_login.fcgi`
+- **Configuration**: `/set_configuration.fcgi`, `/get_configuration.fcgi` (driven by the per-model Config Catalog, `shared/config-catalog.ts`), `/get_ntp_server.fcgi`, `/set_ntp_server.fcgi`, `/get_ntp_server_status.fcgi`
+- **System**: `/system_information.fcgi`, `/reboot.fcgi`, `GET /reboot`, `/reboot_recovery.fcgi`, `/reset_to_factory_default.fcgi`, `/set_system_time.fcgi`, `/delete_admins.fcgi`, `/recovery_password.fcgi`, `/master_password.fcgi`, `/request_redirect.fcgi`, OEM code endpoints
+- **Export & reports**: `/export_object.fcgi`, `/export_objects.fcgi`, `/export_custom_tables_metadata.fcgi`, `/export_afd.fcgi`, `/export_audit_logs.fcgi`, `/report_generate.fcgi`
 - **Object Management**: `/create_objects.fcgi`, `/load_objects.fcgi`, `/modify_objects.fcgi`, `/destroy_objects.fcgi`
 - **User Actions**: `/user_get_image.fcgi`, `/new_user_identified.fcgi`
 

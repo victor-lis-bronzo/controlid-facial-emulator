@@ -145,6 +145,8 @@ export function registerSessionRoutes(
         }
       }
       container.credentials.change(body.login as string, body.password as string);
+      // Sessions opened with the previous credentials end; the caller's stays.
+      await container.sessions.revokeExcept(extractSessionToken(request));
       reply.type('application/json');
       return {};
     },

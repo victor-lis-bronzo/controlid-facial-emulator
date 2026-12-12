@@ -33,9 +33,27 @@ describe('config catalog table', () => {
     }
   });
 
-  it('excludes out-of-scope modules (catra, OSDP, UHF, SecBox, catra relays, fingerprint)', () => {
+  it('includes the osdp and sec_box modules the docs attribute to iDFace, without catra_* keys', () => {
     const modules = new Set(CONFIG_CATALOG.map((s) => s.module));
-    for (const out of ['catra', 'osdp', 'uhf', 'sec_box', 'gpio', 'bio_id', 'opening_times']) {
+    expect(modules.has('osdp')).toBe(true);
+    expect(modules.has('sec_box')).toBe(true);
+    const keys = CONFIG_CATALOG.map((s) => `${s.module}.${s.key}`);
+    expect(keys.filter((k) => k.startsWith('sec_box.catra_'))).toEqual([]);
+  });
+
+  it('accepts the documented example light_threshold_led_activation "40" and show_logo 0-8', async () => {
+    const svc = fresh();
+    await svc.set({ face_module: { light_threshold_led_activation: '40' } });
+    expect(await svc.get('face_module', ['light_threshold_led_activation'])).toEqual({
+      light_threshold_led_activation: 40,
+    });
+    await svc.set({ general: { show_logo: '5' } });
+    await expect(svc.set({ general: { show_logo: 9 } })).rejects.toThrow(/general\.show_logo/);
+  });
+
+  it('excludes out-of-scope modules (catra, UHF, catra relays, fingerprint)', () => {
+    const modules = new Set(CONFIG_CATALOG.map((s) => s.module));
+    for (const out of ['catra', 'uhf', 'gpio', 'bio_id', 'opening_times']) {
       expect(modules.has(out), out).toBe(false);
     }
     const keys = CONFIG_CATALOG.map((s) => `${s.module}.${s.key}`);
@@ -151,7 +169,7 @@ describe('ConfigService over the catalog', () => {
       ['general', 'auto_reboot_hour', 24],
       ['general', 'auto_reboot_days', '11111'],
       ['general', 'language', 'fr_FR'],
-      ['general', 'relay1_timeout', 50],
+      ['general', 'relay1_timeout', -5],
       ['general', 'daylight_savings_time_start', '31022026'],
       ['general', 'daylight_savings_time_start_time', '2460'],
       ['face_id', 'mask_detection_enabled', 3],

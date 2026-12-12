@@ -39,6 +39,7 @@ import { registerExportRoutes } from '../routes/fcgi/export-routes.js';
 import { registerSystemRoutes } from '../routes/fcgi/system-routes.js';
 import { registerSchemaRoutes } from '../routes/fcgi/schema-routes.js';
 import { registerControlPanelRoutes } from '../routes/control-panel/control-panel-routes.js';
+import { redactBody } from '../services/redaction.js';
 import { registerInterceptionRoutes } from '../routes/interception/interception-routes.js';
 import { registerAdminRoutes } from '../routes/admin/admin-routes.js';
 import { registerStaticAssets } from '../routes/static.js';
@@ -227,7 +228,7 @@ export async function buildApp(
       await container.logger.recordInbound({
         method: request.method,
         path,
-        body: request[RAW_BODY_KEY] ?? '',
+        body: redactBody(path, request[RAW_BODY_KEY] ?? ''),
         truncated: false,
         // timestamp omitted → logger generates ISO 8601 UTC ms (Req 8.1).
       });

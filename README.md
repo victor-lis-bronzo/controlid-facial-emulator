@@ -387,8 +387,15 @@ is called out here so you can distinguish emulated behavior from the reference:
   numbers or numeric strings and stored normalized (the `monitor` module stays strict).
   Cross-parameter constraints (e.g. the `rfid` 40-bit rule, a single HID format) are not
   enforced; the relay / door-sensor / interlock parameters are expanded for N = 1–4
-  regardless of model; `light_threshold_led_activation` accepts 0–3 despite the docs'
-  example value; parameters the docs list for HID / "Max" are treated as iDFace Max-only.
+  regardless of model; `light_threshold_led_activation` accepts 0–100 (the docs describe
+  0–3 but their own example sends `"40"`); `relayN_timeout` is only checked to be >= 0 (the
+  docs give an example, not a range); `show_logo` is 0–8 (documented); parameters the docs
+  list for HID / "Max" are treated as iDFace Max-only. The `osdp` module and the
+  non-`catra_*` keys of `sec_box` are in the catalog for both models (the docs attribute
+  them to iDFace); only the `catra_*` keys, `card_readerN`, `uhf`, `gpio` and the
+  other catra/fingerprint parameters are skipped. `osdp.pd_address`, `osdp.baud_rate`,
+  `osdp.auto_keypad_timeout`, `sec_box.wiegand_out_size` and `sec_box.v2_check_timeout`
+  have no documented default (mock).
   `general.oem_approved_fw` is read-only through `set_configuration` and changes only via
   `set_oem_approved_fw.fcgi`. `set_configuration` writes an audit entry listing key names
   only, never values.
@@ -405,11 +412,18 @@ is called out here so you can distinguish emulated behavior from the reference:
   unless `keep_all_config`, it restores configuration defaults, NTP, recovery / master
   passwords and the web credentials to `admin`/`admin` (not the `EMULATOR_LOGIN` /
   `EMULATOR_PASSWORD` values) and resets the clock offset. The OEM code is preserved, as
-  documented. `keep_network_info` / `keep_osdp_info` are accepted and ignored (the emulator
+  documented. Photos are deleted after the database wipe, so a failure leaves orphan files,
+  never users pointing at missing images. `keep_network_info` / `keep_osdp_info` are accepted and ignored (the emulator
   has no network or OSDP state).
 - **`set_system_time.fcgi`.** The wall-clock fields are read as UTC and applied as an offset
   to the (injectable) host clock; the offset survives restarts in persistent mode. The
   simulated access logs and `last_access` use this device clock.
+- **Secrets in the interception log.** Bodies of `login`, `change_login`,
+  `master_password`, `recovery_password`, `set_oem_code`, `set_oem_approved_fw`,
+  `request_redirect` and `user_hash_password`, and secret-like keys (`password`, `secret`,
+  `license`, `oem_code`, ...) in the `onvif`, `pjsip`, `push_server`, `monitor` and
+  `online_client` modules of `set_configuration`, are stored as `[REDACTED]`. Everything else
+  is recorded as received. `change_login` also ends every other session.
 - **`delete_admins.fcgi`.** Removes the `user_roles` rows with the administrator role; the
   web login used by `login.fcgi` is not affected.
 - **Recovery / master passwords.** The recovery password must be 6 digits and not
@@ -420,7 +434,11 @@ is called out here so you can distinguish emulated behavior from the reference:
   code; the emulator accepts any 10-character alphanumeric license. The downgrade list is
   synthetic (two earlier releases of the current major).
 - **`request_redirect.fcgi`.** Logs in on the target through `/login.fcgi` and relays the
-  call over plain HTTP. For `device_id` the `devices` table holds no credentials, so
+  call over plain HTTP. The target must be a bare IP or `host[:port]`; loopback,
+  link-local, unspecified and multicast addresses, this host's own interface addresses
+  and host names resolving to them are refused (400), HTTP redirects are never followed,
+  and the relayed response is capped at 10 MB. Host names are connected to through the
+  address they were validated as. For `device_id` the `devices` table holds no credentials, so
   `admin`/`admin` is used. The emulator's own address is the mock `192.168.0.129`.
   Unreachable targets or refused logins return `502`.
 - **Exports.** Layouts the docs do not detail are approximations: CSV is RFC 4180 with `\n`

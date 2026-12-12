@@ -89,6 +89,18 @@ function crc16(text: string): string {
   return crc.toString(16).toUpperCase().padStart(4, '0');
 }
 
+/**
+ * A file name safe for a `Content-Disposition` header: printable ASCII only
+ * (anything else becomes `_`), no path separators or quotes, at most 128 chars.
+ */
+function safeFileName(value: unknown, fallback: string): string {
+  if (typeof value !== 'string') {
+    return fallback;
+  }
+  const cleaned = value.replace(/[^\x20-\x7e]|[\\/"]/g, '_').trim().slice(0, 128);
+  return cleaned === '' ? fallback : cleaned;
+}
+
 /** Replace the escape text `\r`, `\n`, `\t` (as sent in `line_break`) by the characters. */
 function unescapeBreaks(value: string): string {
   return value.replace(/\\r/g, '\r').replace(/\\n/g, '\n').replace(/\\t/g, '\t');
@@ -373,8 +385,7 @@ export class ExportService {
     const delimiter = typeof input.delimiter === 'string' ? unescapeBreaks(input.delimiter) : ',';
     const lineBreak = typeof input.line_break === 'string' ? unescapeBreaks(input.line_break) : '\n';
     const header = typeof input.header === 'string' ? input.header : '';
-    const fileName =
-      typeof input.file_name === 'string' && input.file_name !== '' ? input.file_name : `${object}.csv`;
+    const fileName = safeFileName(input.file_name, `${object}.csv`);
 
     type Column = {
       type: 'object_field' | 'counter' | 'fixed';

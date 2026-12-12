@@ -10,6 +10,9 @@
  * For `device_id` the `devices` table holds no credentials, so the emulator logs
  * in with the factory `admin`/`admin` (documented divergence).
  */
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
+import { networkInterfaces } from 'node:os';
 import { eq } from 'drizzle-orm';
 import { request } from 'undici';
 import type { DrizzleDb } from '../db/connection.js';
@@ -32,7 +35,15 @@ export interface RedirectHttpResponse {
 export type RedirectHttpFn = (req: RedirectHttpRequest) => Promise<RedirectHttpResponse>;
 
 const REDIRECT_TIMEOUT_MS = 10_000;
+/** Largest target response relayed (bytes); bigger answers are refused. */
+export const MAX_REDIRECT_RESPONSE_BYTES = 10 * 1024 * 1024;
 
+/**
+ * Default outbound client. undici's `request` never follows HTTP redirects
+ * unless a redirect interceptor is installed (none is), so a target cannot
+ * bounce the call to an address that was not validated. The response is read
+ * with a hard size cap.
+ */
 const defaultHttp: RedirectHttpFn = async (req) => {
   const response = await request(req.url, {
     method: 'POST',
@@ -41,13 +52,59 @@ const defaultHttp: RedirectHttpFn = async (req) => {
     headersTimeout: REDIRECT_TIMEOUT_MS,
     bodyTimeout: REDIRECT_TIMEOUT_MS,
   });
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of response.body) {
+    const buf = Buffer.from(chunk as Uint8Array);
+    size += buf.length;
+    if (size > MAX_REDIRECT_RESPONSE_BYTES) {
+      response.body.destroy();
+      throw new Error(
+        `response larger than ${String(MAX_REDIRECT_RESPONSE_BYTES)} bytes`,
+      );
+    }
+    chunks.push(buf);
+  }
   const contentType = response.headers['content-type'];
   return {
     statusCode: response.statusCode,
     contentType: Array.isArray(contentType) ? contentType[0] : contentType,
-    body: Buffer.from(await response.body.arrayBuffer()),
+    body: Buffer.concat(chunks),
   };
 };
+
+/** Resolve a host name to its addresses (injectable for tests). */
+export type RedirectResolver = (host: string) => Promise<string[]>;
+
+const defaultResolver: RedirectResolver = async (host) =>
+  (await lookup(host, { all: true })).map((a) => a.address);
+
+const HOST_PATTERN = /^[A-Za-z0-9.-]+(:\d{1,5})?$/;
+
+/** Loopback, link-local, unspecified or multicast addresses (v4 and v6). */
+function isForbiddenAddress(address: string): boolean {
+  const lower = address.toLowerCase();
+  if (isIP(lower) === 6) {
+    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(lower);
+    if (mapped !== null) {
+      return isForbiddenAddress(mapped[1] as string);
+    }
+    return lower === '::' || lower === '::1' || /^fe[89ab]/.test(lower) || lower.startsWith('ff');
+  }
+  const [a, b] = address.split('.').map(Number) as [number, number];
+  return a === 127 || a === 0 || (a === 169 && b === 254) || a >= 224;
+}
+
+/** The addresses of this host's own network interfaces. */
+function ownAddresses(): Set<string> {
+  const out = new Set<string>();
+  for (const list of Object.values(networkInterfaces())) {
+    for (const entry of list ?? []) {
+      out.add(entry.address.toLowerCase());
+    }
+  }
+  return out;
+}
 
 /** The target device could not be reached or refused the login. */
 export class RedirectUpstreamError extends Error {
@@ -73,6 +130,8 @@ export class RedirectService {
     private readonly db: DrizzleDb,
     private readonly self: { deviceId: number; address: string },
     private readonly http: RedirectHttpFn = defaultHttp,
+    private readonly resolve: RedirectResolver = defaultResolver,
+    private readonly own: () => Set<string> = ownAddresses,
   ) {}
 
   async forward(input: RedirectInput): Promise<RedirectHttpResponse> {
@@ -86,7 +145,7 @@ export class RedirectService {
     }
 
     const target = this.resolveTarget(query);
-    const base = `http://${target.address}`;
+    const base = `http://${await this.safeAuthority(target.address)}`;
 
     const session = await this.login(base, target.login, target.password);
 
@@ -140,11 +199,74 @@ export class RedirectService {
         missing[0],
       );
     }
-    const address = query.address as string;
-    if (address === this.self.address) {
-      throw new ValidationError('Cannot redirect a request to this same device.', 'address');
+    return {
+      address: query.address as string,
+      login: query.login as string,
+      password: query.password as string,
+    };
+  }
+
+  /**
+   * Validate the target address and return the `host[:port]` to connect to.
+   * Only `host` or `host:port` (letters, digits, dots, hyphens; or an IP) is
+   * accepted, so nothing can add a path, query, fragment or user-info to the
+   * URL. Loopback, link-local, unspecified and multicast addresses, and every
+   * address of this host (including the mock device address), are refused, as
+   * are host names resolving to any of them. A host name is connected to
+   * through the address it was validated as (no second resolution).
+   */
+  private async safeAuthority(raw: string): Promise<string> {
+    const bracketed = /^\[([0-9A-Fa-f:.]+)\](:\d{1,5})?$/.exec(raw);
+    let host: string;
+    let port = '';
+    if (bracketed !== null) {
+      host = bracketed[1] as string;
+      port = bracketed[2] ?? '';
+    } else if (HOST_PATTERN.test(raw)) {
+      const colon = raw.indexOf(':');
+      host = colon === -1 ? raw : raw.slice(0, colon);
+      port = colon === -1 ? '' : raw.slice(colon);
+    } else {
+      throw new ValidationError(
+        "Invalid 'address': expected an IP or host name with an optional port.",
+        'address',
+      );
     }
-    return { address, login: query.login as string, password: query.password as string };
+    if (port !== '' && (Number(port.slice(1)) < 1 || Number(port.slice(1)) > 65535)) {
+      throw new ValidationError("Invalid 'address': port out of range.", 'address');
+    }
+    if (host === '' || host.startsWith('.') || host.endsWith('.') || host.includes('..')) {
+      throw new ValidationError("Invalid 'address': malformed host.", 'address');
+    }
+
+    let addresses: string[];
+    if (isIP(host) !== 0) {
+      addresses = [host];
+    } else {
+      try {
+        addresses = await this.resolve(host);
+      } catch {
+        throw new ValidationError(`Could not resolve host '${host}'.`, 'address');
+      }
+      if (addresses.length === 0) {
+        throw new ValidationError(`Could not resolve host '${host}'.`, 'address');
+      }
+    }
+    const own = this.own();
+    for (const address of addresses) {
+      if (
+        isForbiddenAddress(address) ||
+        address === this.self.address ||
+        own.has(address.toLowerCase())
+      ) {
+        throw new ValidationError(
+          'Cannot redirect a request to this device or to a loopback / link-local address.',
+          'address',
+        );
+      }
+    }
+    const chosen = addresses[0] as string;
+    return `${isIP(chosen) === 6 ? `[${chosen}]` : chosen}${port}`;
   }
 
   private async login(base: string, login: string, password: string): Promise<string> {

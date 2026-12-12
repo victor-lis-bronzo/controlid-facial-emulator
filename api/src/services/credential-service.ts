@@ -8,7 +8,7 @@
  * working. A factory reset (without `keep_all_config`) returns to the
  * documented factory credentials (`admin`/`admin`).
  */
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import type { DeviceStateRepository } from '../repositories/device-state-repository.js';
 import { generateSalt, hashWithSalt } from './password-hash.js';
 
@@ -21,10 +21,11 @@ interface StoredCredentials {
   hash: string;
 }
 
+/** Constant-time comparison: both sides are hashed first so lengths never leak. */
 function safeEqual(a: string, b: string): boolean {
-  const x = Buffer.from(a);
-  const y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
+  const x = createHash('sha256').update(a).digest();
+  const y = createHash('sha256').update(b).digest();
+  return timingSafeEqual(x, y);
 }
 
 export class CredentialService {
@@ -41,13 +42,15 @@ export class CredentialService {
   /** True when `login`/`password` are the current credentials. */
   verify(login: string, password: string): boolean {
     const stored = this.stored();
+    // Evaluate both comparisons unconditionally (no short-circuit on the login).
     if (stored === undefined) {
-      return safeEqual(login, this.startup.login) && safeEqual(password, this.startup.password);
+      const loginOk = safeEqual(login, this.startup.login);
+      const passwordOk = safeEqual(password, this.startup.password);
+      return loginOk && passwordOk;
     }
-    return (
-      safeEqual(login, stored.login) &&
-      safeEqual(hashWithSalt(password, stored.salt), stored.hash)
-    );
+    const loginOk = safeEqual(login, stored.login);
+    const passwordOk = safeEqual(hashWithSalt(password, stored.salt), stored.hash);
+    return loginOk && passwordOk;
   }
 
   /** Replace the credentials (clear-text password in, salted hash stored). */

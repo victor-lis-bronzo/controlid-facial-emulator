@@ -10,8 +10,8 @@
  *
  * Device scope: iDFace and iDFace Max only. Deliberately NOT in the catalog
  * (family iDBlock/iDFlex/iDAccess or hardware the two devices lack): `catra`,
- * `opening_times` (an object table, not a module), `osdp`, `card_readerN`,
- * `uhf`, `sec_box` (SecBox/catra parameters), `gpio` (catra relays),
+ * `opening_times` (an object table, not a module), `card_readerN`,
+ * `uhf`, the `catra_*` keys of `sec_box`, `gpio` (catra relays),
  * `bio_id` and `identifier.biometry_identification_enabled` (fingerprint),
  * `general.catra_timeout`, `general.ihm_enterprise_mode`, `general.doorN_exception_mode`
  * (V3 line), `alarm.siren_*`.
@@ -153,6 +153,7 @@ const checkTimezone = (value: string | number): string | null => {
 };
 
 const N = [1, 2, 3, 4] as const;
+const OSDP_BAUD = [9600, 19200, 38400, 57600, 115200, 230400];
 
 // --- modules -----------------------------------------------------------------
 
@@ -169,7 +170,7 @@ const GENERAL: ParamSpec[] = [
   general.flag('ssh_enabled', 1, { doc: true }),
   ...N.flatMap((n) => [
     general.flag(`relay${String(n)}_enabled`, n === 1 ? 1 : 0),
-    general.int(`relay${String(n)}_timeout`, 3000, { min: 100, max: 10000 }),
+    general.int(`relay${String(n)}_timeout`, 3000, { min: 0 }),
     general.flag(`relay${String(n)}_auto_close`, 0),
     general.flag(`door_sensor${String(n)}_enabled`, 0),
     general.flag(`door_sensor${String(n)}_idle`, 0),
@@ -201,7 +202,8 @@ const GENERAL: ParamSpec[] = [
   }),
   general.flag('attendance_mode', 0),
   general.flag('usb_port_enabled', 1),
-  general.int('show_logo', 0, { min: 0, max: 8 }),
+  // Doc (gerenciar-logotipo): "show_logo: string (de 0 a 8)".
+  general.int('show_logo', 0, { doc: true, min: 0, max: 8 }),
   // iDFace Max signals (relay/SecBox output modes, expansion GPIOs).
   general.int('relay_out_mode', 0, { oneOf: [0, 1, 2, 3], models: MAX_ONLY }),
   general.int('sec_box_out_mode', 0, { oneOf: [0, 1, 2, 3], models: MAX_ONLY }),
@@ -218,6 +220,44 @@ const GENERAL: ParamSpec[] = [
   general.num('energy_sound_custom', 0, { min: 0, models: MAX_ONLY }),
   general.num('energy_ir_custom', 0, { min: 0, models: MAX_ONLY }),
   general.num('energy_led_custom', 0, { min: 0, models: MAX_ONLY }),
+];
+
+// OSDP and SecBox (MAE) are documented for the iDFace family too (the sec_box
+// page names iDFace; `keep_osdp_info` and rs485 point to iDFace support), so both
+// modules are part of the catalog.
+const osdp = mod('osdp');
+const OSDP: ParamSpec[] = [
+  osdp.flag('enabled', 0, { doc: true }),
+  osdp.str('pd_address', '0', { pattern: /^\d{1,2}$/ }),
+  osdp.int('baud_rate', 9600, { oneOf: OSDP_BAUD }),
+  osdp.str('card_read_report_format', 'raw', { doc: true, oneOf: ['raw', 'wiegand', 'ascii'] }),
+  osdp.int('wiegand_size', 26, { doc: true, oneOf: [26, 32, 34, 66] }),
+  osdp.flag('enforce_secure_channel', 0),
+  osdp.int('out_mode', 1, { doc: true, oneOf: [0, 1, 2, 3] }),
+  osdp.flag('remote_validation_enabled', 0, { doc: true }),
+  osdp.int('remote_validation_timeout_ms', 5000, { doc: true, min: 0 }),
+  osdp.flag('use_ascii_prefix', 0, { doc: true }),
+  osdp.flag('led_controller_confirmation', 0, { doc: true }),
+  osdp.flag('bypass_unlock_status', 0, { doc: true }),
+  osdp.flag('special_function_keys_enabled', 1, { doc: true }),
+  osdp.flag('auto_keypad_after_card', 0, { doc: true }),
+  osdp.int('auto_keypad_timeout', 10, { min: 0 }),
+  osdp.int('osdp_text_debounce_time', 10, { doc: true, min: 0 }),
+  osdp.flag('expansion_rs485', 0, { doc: true }),
+  osdp.int('serial_port_timeout', 5000, { doc: true }),
+];
+
+const secBox = mod('sec_box');
+const SEC_BOX: ParamSpec[] = [
+  secBox.str('mode', '', { doc: true, oneOf: ['', 'LSB'] }),
+  secBox.str('wiegand_out_size', '26', {
+    oneOf: ['26', '32', '34', '35', '37', '40', '42', '66'],
+  }),
+  secBox.str('out_mode', '', { doc: true, oneOf: ['', 'CARD', 'RELAY_CARD', 'USERS_CARD'] }),
+  secBox.flag('passthrough_enabled', 0),
+  secBox.str('alarm_uid', '0', { doc: true, pattern: /^\d+$/ }),
+  secBox.int('v2_check_timeout', 1000, { min: 0 }),
+  secBox.flag('security_mode', 0),
 ];
 
 const rs485 = mod('rs485');
@@ -306,8 +346,9 @@ const IDENTIFIER: ParamSpec[] = [
 const faceModule = mod('face_module');
 const FACE_MODULE: ParamSpec[] = [
   faceModule.int('led_ir_brightness', 100, { min: 0, max: 100 }),
-  // The catalog page says 0-3; the facial-recognition page's example sends "40".
-  faceModule.int('light_threshold_led_activation', 0, { doc: true, oneOf: [0, 1, 2, 3] }),
+  // The text documents 0-3, but the same page's own example sends "40": accept
+  // a wider 0-100 range so the documented example is valid (README divergence).
+  faceModule.int('light_threshold_led_activation', 0, { doc: true, min: 0, max: 100 }),
 ];
 
 const faceId = mod('face_id');
@@ -501,6 +542,8 @@ const BARRAS: ParamSpec[] = [barras.flag('qrcode_legacy_mode_enabled', 0)];
 export const CONFIG_CATALOG: readonly ParamSpec[] = [
   ...GENERAL,
   ...RS485,
+  ...OSDP,
+  ...SEC_BOX,
   ...MIFARE,
   ...RFID,
   ...HID,

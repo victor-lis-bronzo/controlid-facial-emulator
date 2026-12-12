@@ -214,12 +214,15 @@ export class SystemService {
     optionalBool(options, 'keep_osdp_info');
     const { db, objectStore, photos, config, state, credentials } = this.deps;
 
+    // Order: database first (one transaction), photo files afterwards. A failure
+    // while deleting files then leaves orphan files, never users pointing at
+    // missing images.
     const userIds = db.select({ id: usersTable.id }).from(usersTable).all();
+    objectStore.wipeData();
+    this.deps.audit.clear();
     for (const { id } of userIds) {
       await photos.delete(id);
     }
-    objectStore.wipeData();
-    this.deps.audit.clear();
 
     if (!keepAllConfig) {
       const approved = (await config.get('general', ['oem_approved_fw'])).oem_approved_fw;
@@ -230,6 +233,7 @@ export class SystemService {
       }
       state.deleteMany([NTP_SERVERS_KEY, RECOVERY_PASSWORD_KEY, MASTER_PASSWORD_KEY]);
       credentials.resetToFactory();
+      this.deps.clock.reset();
     }
 
     await this.deps.sessions.revokeAll();
