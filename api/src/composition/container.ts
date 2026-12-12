@@ -203,6 +203,16 @@ export function buildContainer(
     accessLogs,
   );
 
+  const hardware = new DeviceHardware({
+    config,
+    objects: objectStore,
+    accessLogs: users,
+    push: pushEngine,
+    now: clock.now,
+    deviceId: resolved.deviceId,
+    deviceModel: resolved.deviceModel,
+    schedule: overrides.hardwareSchedule,
+  });
   const system = new SystemService({
     db,
     config,
@@ -213,6 +223,7 @@ export function buildContainer(
     credentials,
     objectStore,
     photos,
+    hardware,
     info: {
       deviceId: resolved.deviceId,
       deviceModel: resolved.deviceModel,
@@ -232,16 +243,6 @@ export function buildContainer(
     audit,
     now: clock.now,
     deviceSerial: resolved.deviceSerial,
-  });
-  const hardware = new DeviceHardware({
-    config,
-    objects: objectStore,
-    accessLogs: users,
-    push: pushEngine,
-    now: clock.now,
-    deviceId: resolved.deviceId,
-    deviceModel: resolved.deviceModel,
-    schedule: overrides.hardwareSchedule,
   });
   const diagnostics = new DiagnosticsService({
     config,

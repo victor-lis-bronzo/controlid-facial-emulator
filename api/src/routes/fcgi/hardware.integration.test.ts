@@ -213,11 +213,40 @@ describe('door monitor notification', () => {
       time: Math.floor(clock / 1000),
     });
 
+    expect(h.timers.pending()).toEqual([3001]);
     clock += 3001;
-    await post('/doors_state.fcgi');
+    await h.timers.fireAll();
     await h.container.hardware.flush();
     expect(pushed).toHaveLength(2);
     expect(pushed[1]?.body).toMatchObject({ door: { id: 1, open: false } });
+    expect(h.timers.pending()).toEqual([]);
+  });
+
+  it('re-arms the closing timer when the device clock moved backwards while the door was open', async () => {
+    const h = await boot();
+    await configureMonitor();
+    await post('/execute_actions.fcgi', door());
+    await h.container.hardware.flush();
+    // The device time goes back one hour (offset on top of the host clock).
+    await post('/set_system_time.fcgi', { day: 14, month: 11, year: 2023, hour: 21, minute: 13, second: 20 });
+    await h.timers.fireAll();
+    await h.container.hardware.flush();
+    expect(pushed).toHaveLength(1); // still open: no closing push yet
+    expect(h.timers.pending()).toHaveLength(1);
+    expect(h.timers.pending()[0]).toBeGreaterThan(3_000_000);
+    clock += 3_600_000 + 3001;
+    await h.timers.fireAll();
+    await h.container.hardware.flush();
+    expect(pushed).toHaveLength(2);
+    expect(pushed[1]?.body).toMatchObject({ door: { id: 1, open: false } });
+  });
+
+  it('dispose cancels the pending timers', async () => {
+    const h = await boot();
+    await post('/execute_actions.fcgi', door());
+    expect(h.timers.pending()).toHaveLength(1);
+    h.container.hardware.dispose();
+    expect(h.timers.pending()).toEqual([]);
   });
 
   it('sends and logs nothing without a monitor target', async () => {
@@ -227,6 +256,40 @@ describe('door monitor notification', () => {
     expect(pushed).toHaveLength(0);
     const log = await h.container.logger.query();
     expect(log.filter((r) => r.direction === 'outbound')).toHaveLength(0);
+  });
+});
+
+describe('reboot and factory reset', () => {
+  const state = async (): Promise<Record<string, any>> => // eslint-disable-line @typescript-eslint/no-explicit-any
+    (await call('GET', '/api/hardware/state', undefined, false)).body;
+
+  it('a reboot drops the relay timers and closes the doors silently', async () => {
+    const h = await boot();
+    await post('/execute_actions.fcgi', door());
+    await post('/reboot.fcgi');
+    expect(h.timers.pending()).toEqual([]);
+    expect((await state()).doors[0].open).toBe(false);
+  });
+
+  it('a factory reset returns the mocked hardware to its power-on state', async () => {
+    const h = await boot();
+    await post('/set_configuration.fcgi', { alarm: { device_violation_enabled: 1 } });
+    await post('/execute_actions.fcgi', door());
+    await post('/buzzer_buzz.fcgi', { frequency: 1000, duty_cycle: 50, timeout: 100 });
+    await post('/message_to_screen.fcgi', { message: 'x', timeout: 0 });
+    await call('POST', '/api/hardware/gpio', { index: 0, value: 0 }, false);
+    await call('POST', '/api/hardware/hid-card', { csn: 'AA' }, false);
+    await post('/hid_inject_default_kek.fcgi', { key: '11'.repeat(32) });
+    await post('/reset_to_factory_default.fcgi', {});
+    expect(h.timers.pending()).toEqual([]);
+    const s = await state();
+    expect(s.doors[0].open).toBe(false);
+    expect(s.alarm).toEqual({ active: false, cause: 0 });
+    expect(s.screen.message).toBe('');
+    expect(s.buzzer.total_calls).toBe(0);
+    expect(s.hid_keys).toEqual([]);
+    expect(s.hid_last_card.csn).toBe('');
+    expect(s.gpios[0].value).toBe(1);
   });
 });
 
@@ -480,6 +543,9 @@ describe('RFID / HID module', () => {
     });
 
     expect((await get('/get_wiegand_card_read.fcgi')).body.card_read_num_bits).toBe(0);
+    // A facility code of 0x8000 or more must not turn the value negative.
+    await call('POST', '/api/hardware/wiegand-card', { facility_code: 40000, card_number: 1 }, false);
+    expect((await get('/get_wiegand_card_read.fcgi')).body.card_read_value).toBe('9C400001');
     await call('POST', '/api/hardware/wiegand-card', { facility_code: 10, card_number: 12345 }, false);
     expect((await get('/get_wiegand_card_read.fcgi')).body).toEqual({
       card_read_value: '000A3039',
@@ -579,6 +645,55 @@ describe('diagnostics', () => {
     expect(await check(6040, 6045)).toBe('SIP Outbound');
     expect((await post('/check_port_availability.fcgi', { initial_port: 10, final_port: 5 })).status).toBe(400);
     expect((await post('/check_port_availability.fcgi', { initial_port: 0, final_port: 5 })).status).toBe(400);
+  });
+});
+
+describe('/api/hardware input hardening', () => {
+  it('rejects oversized, mistyped and non-object bodies with 400', async () => {
+    await boot();
+    const big = 'A'.repeat(257);
+    for (const [path, body] of [
+      ['/api/hardware/hid-card', { csn: big }],
+      ['/api/hardware/hid-card', { bits: 'x' }],
+      ['/api/hardware/wiegand-card', { card_read_value: big }],
+      ['/api/hardware/door-sensor', { door: 1, open: 'yes' }],
+      ['/api/hardware/door-sensor', { door: 9, open: true }],
+      ['/api/hardware/gpio', { index: 0, value: 2 }],
+      ['/api/hardware/alarm', { cause: {} }],
+      ['/api/hardware/connection', { connection_result: 'no' }],
+      ['/api/hardware/rfid-module', []],
+      ['/api/hardware/door-sensor', 'garbage'],
+    ] as [string, unknown][]) {
+      const res = await call('POST', path, body, false);
+      expect(res.status, path).toBe(400);
+    }
+    const text = await (harness as TestApp).app.inject({
+      method: 'POST',
+      url: '/api/hardware/gpio',
+      payload: 'not json',
+      headers: { 'content-type': 'text/plain' },
+    });
+    expect(text.statusCode).toBe(400);
+    const badJson = await (harness as TestApp).app.inject({
+      method: 'POST',
+      url: '/api/hardware/gpio',
+      payload: '{"index":',
+      headers: { 'content-type': 'application/json' },
+    });
+    expect(badJson.statusCode).toBe(400);
+  });
+});
+
+describe('get_ac_log cap', () => {
+  it('returns at most the 500 most recent audit entries', async () => {
+    const h = await boot();
+    for (let i = 0; i < 600; i += 1) {
+      h.container.audit.record('api', `entry ${String(i)}`);
+    }
+    const lines = (await get('/get_ac_log.fcgi')).raw.trim().split('\n');
+    expect(lines).toHaveLength(500);
+    expect(lines.some((l) => l.endsWith('entry 599'))).toBe(true);
+    expect(lines.some((l) => l.endsWith('entry 50'))).toBe(false);
   });
 });
 

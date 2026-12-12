@@ -185,6 +185,11 @@ export async function buildApp(
 ): Promise<FastifyInstance> {
   const app = Fastify({ logger: options.logger ?? false });
 
+  // Cancel the mocked hardware's real-time timers on shutdown.
+  app.addHook('onClose', async () => {
+    container.hardware.dispose();
+  });
+
   // --- Global plugins ---
   // Multipart capped at 5 MB / single file (Req 3.3).
   await app.register(fastifyMultipart, {

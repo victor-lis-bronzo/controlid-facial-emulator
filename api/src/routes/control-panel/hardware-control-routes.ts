@@ -18,6 +18,9 @@ import { optionalInt, requiredInt } from '../../services/device-hardware.js';
 import type { HidCard } from '../../services/hid-reader.js';
 import { BadRequestError } from '../errors.js';
 
+/** Longest string accepted for an injected card field. */
+const MAX_FIELD_LENGTH = 256;
+
 function bodyOf(request: FastifyRequest): Record<string, unknown> {
   const body = request.body;
   return body !== null && typeof body === 'object' && !Array.isArray(body) ?
@@ -32,6 +35,9 @@ function optionalString(input: Record<string, unknown>, field: string): string |
   }
   if (typeof value !== 'string') {
     throw new BadRequestError(`Field '${field}' must be a string.`);
+  }
+  if (value.length > MAX_FIELD_LENGTH) {
+    throw new BadRequestError(`Field '${field}' must be at most ${String(MAX_FIELD_LENGTH)} characters.`);
   }
   return value;
 }

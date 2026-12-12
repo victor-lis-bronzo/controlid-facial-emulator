@@ -70,10 +70,15 @@ const AUTHORIZATION_MESSAGE_MS = 3000;
 const BUZZER_MAX_MS = 3000;
 const BUZZER_HISTORY = 20;
 
-export type Schedule = (fn: () => void, ms: number) => void;
+/** Arms `fn` after `ms`; returns a function that cancels it. */
+export type Schedule = (fn: () => void, ms: number) => () => void;
 
 const defaultSchedule: Schedule = (fn, ms) => {
-  setTimeout(fn, ms).unref();
+  const timer = setTimeout(fn, ms);
+  timer.unref();
+  return () => {
+    clearTimeout(timer);
+  };
 };
 
 export interface DeviceHardwareDeps {
@@ -180,6 +185,7 @@ function formatDeviceTime(epochMs: number): string {
 export class DeviceHardware {
   /** The mocked OMNIKEY reader (keys, OIDs, last card). */
   readonly hid = new HidReader();
+  private readonly timers = new Set<() => void>();
 
   private readonly relayUntil = new Map<number, number>();
   private readonly relayClosedAt = new Map<number, number>();
@@ -236,20 +242,73 @@ export class DeviceHardware {
 
   /** Real-time `settle` (sends the closing notification); a stopped app must not crash it. */
   private settleLater(ms: number): void {
-    this.schedule(() => {
-      this.settle().catch(() => undefined);
+    const cancel = this.schedule(() => {
+      this.timers.delete(cancel);
+      this.settle()
+        .then(() => {
+          this.rearm();
+        })
+        .catch(() => undefined);
     }, ms);
+    this.timers.add(cancel);
   }
 
+  /**
+   * The device clock can move backwards (`set_system_time`) after a timer was
+   * armed: when something is still open once a timer fires, arm another for the
+   * time that is really left so the closing notification is not lost.
+   */
+  private rearm(): void {
+    const untils = [...this.relayUntil.values(), ...this.secBoxUntil.values()];
+    if (untils.length > 0) {
+      this.settleLater(Math.min(...untils) - this.deps.now() + 1);
+    }
+  }
+
+  /** Cancel every pending real-time timer (app shutdown). */
+  dispose(): void {
+    for (const cancel of this.timers) {
+      cancel();
+    }
+    this.timers.clear();
+  }
+
+  /** A reboot drops the relays: doors close and their timers go away, silently. */
+  onReboot(): void {
+    this.dispose();
+    this.relayUntil.clear();
+    this.relayClosedAt.clear();
+    this.secBoxUntil.clear();
+  }
+
+  /** Factory reset: every piece of mocked hardware state returns to its power-on value. */
+  reset(): void {
+    this.onReboot();
+    this.sensorOpen.clear();
+    this.sensorSince.clear();
+    this.gpioInput.clear();
+    this.gpioNotified.clear();
+    this.screen = null;
+    this.buzzerUntil = 0;
+    this.buzzerCalls = [];
+    this.buzzerTotal = 0;
+    this.ledRefreshes = 0;
+    this.alarm = { active: false, cause: 0 };
+    this.rfidModule = this.deps.deviceModel === 'idface-max' ? 'HID' : 'mifare';
+    this.internetReachable = true;
+    this.hid.clear();
+  }
+
+  /** Relay engaged (callers `settle()` first, so elapsed timeouts are already gone). */
   private relayOpen(id: number): boolean {
-    return (this.relayUntil.get(id) ?? 0) > this.deps.now();
+    return this.relayUntil.has(id);
   }
 
   /** What the door reports: the sensor when it is enabled, else the relay. */
   private effectiveOpen(id: number, general: Config): boolean {
     return truthy(general[`door_sensor${String(id)}_enabled`]) ?
         (this.sensorOpen.get(id) ?? false)
-      : this.relayUntil.has(id);
+      : this.relayOpen(id);
   }
 
   private notifyIfChanged(id: number, general: Config, before: boolean): void {
@@ -447,7 +506,7 @@ export class DeviceHardware {
     }
     const delay = num(alarmCfg, 'door_sensor_delay', 5);
     for (const [id, since] of this.sensorSince) {
-      if (this.relayUntil.has(id) || !truthy(general[`door_sensor${String(id)}_enabled`])) {
+      if (this.relayOpen(id) || !truthy(general[`door_sensor${String(id)}_enabled`])) {
         continue;
       }
       const quietSince = Math.max(since, this.relayClosedAt.get(id) ?? 0);
@@ -713,8 +772,8 @@ export class DeviceHardware {
       return;
     }
     const cause = this.alarm.cause;
-    this.alarm = { active: false, cause: 0 };
     await this.writeAlarmLog(2, cause, {});
+    this.alarm = { active: false, cause: 0 };
   }
 
   /**
@@ -765,8 +824,8 @@ export class DeviceHardware {
     if (this.alarm.active) {
       return;
     }
-    this.alarm = { active: true, cause };
     await this.writeAlarmLog(1, cause, options);
+    this.alarm = { active: true, cause };
   }
 
   /** `alarm_logs.event`: 1 = alarm activated, 2 = alarm deactivated. */
@@ -802,13 +861,16 @@ export class DeviceHardware {
 
   /** Control panel: a Wiegand card was read; fills in the diagnostic fields. */
   presentWiegandCard(input: Record<string, unknown>): void {
+    if (typeof input.card_read_value === 'string' && input.card_read_value.length > 256) {
+      throw new ValidationError("Field 'card_read_value' must be at most 256 characters.", 'card_read_value');
+    }
     const bits = optionalInt(input, 'card_read_num_bits', 1, 128) ?? 26;
     const facility = optionalInt(input, 'facility_code', 0, 0xffff) ?? 10;
     const cardNumber = optionalInt(input, 'card_number', 0, 0xffffffff) ?? 12345;
     const hex =
       typeof input.card_read_value === 'string' && input.card_read_value !== '' ?
         input.card_read_value
-      : ((facility << 16) | (cardNumber & 0xffff)).toString(16).toUpperCase().padStart(8, '0');
+      : (facility * 65536 + (cardNumber & 0xffff)).toString(16).toUpperCase().padStart(8, '0');
     this.hid.presentWiegand({
       card_read_value: hex,
       card_read_num_bits: bits,

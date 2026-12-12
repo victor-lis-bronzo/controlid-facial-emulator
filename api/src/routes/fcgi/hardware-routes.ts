@@ -21,7 +21,7 @@ function bodyOf(request: FastifyRequest): Record<string, unknown> {
 }
 
 /** Reader / diagnostics failures carry the message the device reports: `400`. */
-async function reported<T>(work: () => T | Promise<T>): Promise<T> {
+export async function reported<T>(work: () => T | Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (error) {

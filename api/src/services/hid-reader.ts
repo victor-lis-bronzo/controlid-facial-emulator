@@ -62,6 +62,9 @@ export const EMPTY_WIEGAND_READ: WiegandRead = {
   last_read_time: '',
 };
 
+/** Most key slots / OIDs the mock keeps (a real reader has a small fixed number). */
+export const MAX_HID_ENTRIES = 256;
+
 const HEX = /^(?:[0-9a-fA-F]{2})+$/;
 const OID = /^\d+(\.\d+){5}$/;
 const INVALID_VALUE = 'Invalid value: must be a bool, an int or a hex string';
@@ -131,6 +134,9 @@ export class HidReader {
         throw new HidError('Key injection failed');
       }
     }
+    if (!this.slots.has(target) && this.slots.size >= MAX_HID_ENTRIES) {
+      throw new HidError('Key injection failed');
+    }
     // Only the default-KEK operation takes a key_id: these keys have none.
     this.slots.set(target, { type, keyId: '', plain: type === 'KEK' && plainMode ? key : null });
   }
@@ -167,6 +173,9 @@ export class HidReader {
       hex = value.toUpperCase();
     } else {
       throw new HidError(INVALID_VALUE);
+    }
+    if (!this.oids.has(key) && this.oids.size >= MAX_HID_ENTRIES) {
+      throw new HidError('Parameter storage is full');
     }
     this.oids.set(key, hex);
   }
@@ -216,6 +225,15 @@ export class HidReader {
   }
 
   // --- last card ------------------------------------------------------------
+
+  /** Factory reset of the mock: keys, OIDs, reset state and the last cards. */
+  clear(): void {
+    this.slots.clear();
+    this.oids.clear();
+    this.resetState = 'idle';
+    this.card = { ...EMPTY_HID_CARD };
+    this.wiegand = { ...EMPTY_WIEGAND_READ };
+  }
 
   presentHidCard(card: Partial<HidCard>): HidCard {
     this.card = { ...EMPTY_HID_CARD, ...card };

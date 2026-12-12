@@ -53,6 +53,8 @@ export interface SystemServiceDeps {
   objectStore: ObjectStore;
   photos: PhotoStorage;
   info: SystemInfoSource;
+  /** The mocked hardware: a reboot drops its relay timers, a factory reset clears it. */
+  hardware?: { onReboot(): void; reset(): void };
 }
 
 export interface FactoryResetOptions {
@@ -192,6 +194,7 @@ export class SystemService {
   async reboot(): Promise<void> {
     await this.deps.sessions.revokeAll();
     this.deps.clock.markBoot();
+    this.deps.hardware?.onReboot();
     this.deps.audit.record('boot', 'System rebooted');
   }
 
@@ -199,6 +202,7 @@ export class SystemService {
   async rebootRecovery(): Promise<void> {
     await this.deps.sessions.revokeAll();
     this.deps.clock.markBoot();
+    this.deps.hardware?.onReboot();
     this.deps.audit.record('boot', 'System rebooted in update (recovery) mode');
   }
 
@@ -219,6 +223,7 @@ export class SystemService {
     // missing images.
     const userIds = db.select({ id: usersTable.id }).from(usersTable).all();
     objectStore.wipeData();
+    this.deps.hardware?.reset();
     this.deps.audit.clear();
     for (const { id } of userIds) {
       await photos.delete(id);

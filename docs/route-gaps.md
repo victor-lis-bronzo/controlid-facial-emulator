@@ -105,7 +105,9 @@ Implemented as mocked hardware (Phase 2, #117-#121): `execute_actions` (`door`,
 `hid_get_oid`, `hid_reset_config`, `connection_test`, `ping_test`, `nslookup_test`,
 `get_ac_log`, `get_wpa_log`, `get_wpasupplicant_log`, `get_openvpn_log` and
 `check_port_availability`. The turnstile actions (`catra`, `open_collector`) are out of the
-iDFace / iDFace Max scope and answer `400`.
+iDFace / iDFace Max scope and answer `400`. Known limit: SecBox ids above 2^53-1 (the
+docs show some, e.g. `122641794705017745`) are not supported, since JSON numbers lose
+precision there.
 
 Still documented but not implemented (Route Gaps): network settings, enrollment
 (biometric / card remote registration), the Monitor notifications other than `door` and

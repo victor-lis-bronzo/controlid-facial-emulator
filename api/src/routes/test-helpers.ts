@@ -11,6 +11,7 @@ import { createDb, type DrizzleDb } from '../db/connection.js';
 import { buildContainer, type Container } from '../composition/container.js';
 import { buildApp } from '../composition/app.js';
 import type { ResolvedConfig } from '../composition/bootstrap.js';
+import type { Schedule } from '../services/device-hardware.js';
 import type { HttpPostFn } from '../services/push-engine.js';
 import type { RedirectHttpFn } from '../services/redirect-service.js';
 import type {
@@ -35,11 +36,46 @@ export const TEST_RESOLVED: ResolvedConfig = {
   warnings: [],
 };
 
+/**
+ * A manual {@link Schedule} for the mocked hardware: timers never fire by
+ * themselves, tests fire them with {@link ManualSchedule.fireAll}.
+ */
+export class ManualSchedule {
+  private readonly entries = new Set<{ fn: () => void; ms: number }>();
+
+  readonly schedule: Schedule = (fn, ms) => {
+    const entry = { fn, ms };
+    this.entries.add(entry);
+    return () => {
+      this.entries.delete(entry);
+    };
+  };
+
+  /** Delays (ms) of the timers currently armed. */
+  pending(): number[] {
+    return [...this.entries].map((e) => e.ms);
+  }
+
+  /** Fire every armed timer once (timers armed meanwhile stay armed). */
+  async fireAll(): Promise<void> {
+    const due = [...this.entries];
+    for (const entry of due) {
+      this.entries.delete(entry);
+      entry.fn();
+    }
+    // Let the async settle / re-arm chain of each timer finish.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
 /** A test harness bundling the app, its container, and a cleanup closer. */
 export interface TestApp {
   app: FastifyInstance;
   container: Container;
   db: DrizzleDb;
+  /** The hardware timers (never real): fire them with `timers.fireAll()`. */
+  timers: ManualSchedule;
   close(): Promise<void>;
 }
 
@@ -93,12 +129,14 @@ export async function buildTestApp(
   options: BuildTestAppOptions = {},
 ): Promise<TestApp> {
   const db = createDb({ mode: 'ephemeral' });
+  const timers = new ManualSchedule();
   const container = buildContainer(db, TEST_RESOLVED, {
     pushHttpPost: options.pushHttpPost ?? (async () => ({ statusCode: 200 })),
     pushSleep: async () => {},
     now: options.now,
     redirectHttp: options.redirectHttp,
     photoStorage: options.photoStorage ?? new InMemoryPhotoStorage(),
+    hardwareSchedule: timers.schedule,
   });
   const app = await buildApp(container, TEST_RESOLVED, { env: options.env ?? {} });
 
@@ -106,7 +144,9 @@ export async function buildTestApp(
     app,
     container,
     db,
+    timers,
     async close(): Promise<void> {
+      container.hardware.dispose();
       await app.close();
       db.$client.close();
     },

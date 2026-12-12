@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { HidError, HidReader } from './hid-reader.js';
+import { HidError, HidReader, MAX_HID_ENTRIES } from './hid-reader.js';
 
 const KEK = '11'.repeat(32);
 
@@ -88,5 +88,23 @@ describe('HidReader last card', () => {
     expect(r.lastHidCard()).toEqual({ csn: '', pac: '', type: '', bits: 0, custom: '' });
     r.presentHidCard({ csn: 'A1B2C3D4', bits: 26 });
     expect(r.lastHidCard().csn).toBe('A1B2C3D4');
+  });
+});
+
+describe('HidReader capacity', () => {
+  it('stops accepting new key slots and OIDs past the cap, but still rewrites existing ones', () => {
+    const r = new HidReader();
+    r.injectDefaultKek({ key: KEK });
+    for (let i = 0; i < MAX_HID_ENTRIES - 1; i += 1) {
+      r.injectKey('MEDIA', { target_ref: (0x100000 + i).toString(16), kek_ref: '03F000', key: 'FFFFFFFFFFFF' });
+    }
+    expect(() => r.injectKey('MEDIA', { target_ref: 'ABCDEF', kek_ref: '03F000', key: 'FF' })).toThrow('Key injection failed');
+    r.injectKey('MEDIA', { target_ref: '100000', kek_ref: '03F000', key: 'AA' });
+
+    for (let i = 0; i < MAX_HID_ENTRIES; i += 1) {
+      r.setOid(`1.1.1.2.3.${String(i)}`, true);
+    }
+    expect(() => r.setOid('1.1.1.2.9.9', true)).toThrow('Parameter storage is full');
+    r.setOid('1.1.1.2.3.0', false);
   });
 });

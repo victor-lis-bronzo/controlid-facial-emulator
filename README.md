@@ -472,13 +472,15 @@ is called out here so you can distinguish emulated behavior from the reference:
   supports `%Y %m %d %H %M %S` on epoch seconds (UTC).
 - **Mocked hardware (Phase 2).** The device state behind `execute_actions`, `doors_state`,
   `gpio_state`, `io_state`, `buzzer_buzz`, `message_to_screen`, `alarm_status` and the HID
-  endpoints lives in memory (`DeviceHardware`) and starts clean at every process start; it is
-  not reset by `reboot` or `reset_to_factory_default`. The `/api/hardware/*` control endpoints
+  endpoints lives in memory (`DeviceHardware`) and starts clean at every process start.
+  `reboot` / `reboot_recovery` close the doors and drop their timers (without a `door`
+  notification); `reset_to_factory_default` returns all of it (including the HID reader and
+  the injected inputs) to its power-on state. The `/api/hardware/*` control endpoints
   inject what sensors would report (door sensor, tamper, cards, alarm triggers), and
   `GET /api/hardware/state` shows what the device was asked to do (last screen message and
   buzzer calls); there is no Debug Console section for them yet.
   - **`execute_actions`.** Only `door` (`door=N`, the relay must be enabled) and `sec_box`
-    (`id=<uid>` of an enabled `sec_boxs` row, ids up to 2^53-1; `reason` 0-3 optional) are
+    (`id=<uid>` of an enabled `sec_boxs` row; `reason` 0-3 optional) are
     accepted; `catra` and `open_collector` (turnstile-only) and unknown actions return `400`
     with an `error-description`, validated before any action runs. Each opened door writes an
     access log whose event follows the documented `reason`: 0 / none = 10, 1 = 7, 2 = 11,
@@ -487,6 +489,9 @@ is called out here so you can distinguish emulated behavior from the reference:
     clock; opening again extends it; `relayN_auto_close` closes it when the injected door
     sensor opens. The response is empty unless network interlocking rules are enabled, in
     which case every `sec_box` action answers `allowed` (there is no remote-door state).
+  - **SecBox ids above 2^53-1 are not supported.** The official examples show ids such as
+    `122641794705017745`, which a JSON number cannot represent exactly; the emulator only
+    accepts ids up to 9007199254740991 in `execute_actions` and reports them as plain numbers.
   - **`doors_state`.** Lists enabled relays as `doors` and enabled `sec_boxs` rows as
     `sec_boxes`; `open` follows the door sensor when `door_sensorN_enabled`, else the relay.
     With neither, it fails with the documented `{"error":"Fail to retrieve doors states","code":1}`
