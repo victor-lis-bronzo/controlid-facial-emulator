@@ -109,6 +109,14 @@ iDFace / iDFace Max scope and answer `400`. Known limit: SecBox ids above 2^53-1
 docs show some, e.g. `122641794705017745`) are not supported, since JSON numbers lose
 precision there.
 
-Still documented but not implemented (Route Gaps): network settings, enrollment
-(biometric / card remote registration), the Monitor notifications other than `door` and
-`dao` / `device_is_alive`, and the push-delivery variant of the exports.
+Implemented as Phases 3 and 4 (#122-#127): remote enrollment (`remote_enroll`,
+`cancel_remote_enroll`, `enroller_state`), the photo batch endpoints (`user_set_image_list`,
+`user_list_images`, `user_get_image_list`, `user_test_image`, the documented form of
+`user_set_image`), the face and fingerprint template operations (`face_template_*`,
+`template_*`, `is_valid_biometry`, `is_identifying`), the camera (`remote_camera_calibration`,
+`camera_calibration_status`, `cancel_remote_camera_calibration`, `get_last_snapshot`,
+`save_screenshot`) and the Monitor notifications `dao`, `operation_mode`, `usb_drive`, `door`,
+`access_photo`, `sip_call`, `user_image`, `face_template`, `card`, `pin` and `password`.
+
+Still documented but not implemented (Route Gaps): network settings and the push-delivery
+variant of the exports.
