@@ -237,9 +237,9 @@ export async function registerObjectRoutes(
         throw error;
       }
 
-      // Sniff magic bytes; a mismatch → 400 and nothing is written.
+      // Sniff magic bytes; unrecognised bytes or a mismatch with the declared MIME → 400 and nothing is written.
       const sniffed = sniffImageMime(bytes);
-      if (sniffed === null) {
+      if (sniffed === null || sniffed !== part.mimetype) {
         throw new BadRequestError(ACCEPTED_FORMATS_MESSAGE);
       }
 
