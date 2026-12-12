@@ -50,6 +50,7 @@ import { DeviceStateRepository } from '../repositories/device-state-repository.j
 import { DeviceClock } from '../services/device-clock.js';
 import { AuditService } from '../services/audit-service.js';
 import { CredentialService } from '../services/credential-service.js';
+import { NtpService } from '../services/ntp-service.js';
 
 /**
  * Optional test seams for {@link buildContainer}. Production callers omit these
@@ -87,6 +88,7 @@ export interface Container {
   readonly clock: DeviceClock;
   readonly audit: AuditService;
   readonly credentials: CredentialService;
+  readonly ntp: NtpService;
   readonly sessions: SessionService;
   readonly logger: InterceptionLogger;
   readonly pushEngine: PushEngine;
@@ -119,7 +121,7 @@ export function buildContainer(
   resolved: ResolvedConfig,
   overrides: BuildContainerOverrides = {},
 ): Container {
-  const config = new ConfigService(db);
+  const config = new ConfigService(db, { deviceModel: resolved.deviceModel });
   const deviceState = new DeviceStateRepository(db);
   const clock = new DeviceClock(overrides.now, deviceState);
   const audit = new AuditService(db, clock.now);
@@ -127,6 +129,7 @@ export function buildContainer(
     login: resolved.login,
     password: resolved.password,
   });
+  const ntp = new NtpService(deviceState);
   const sessions = new SessionService(db, clock.now);
   const logger = new InterceptionLogger(db);
 
@@ -183,6 +186,7 @@ export function buildContainer(
     clock,
     audit,
     credentials,
+    ntp,
     sessions,
     logger,
     pushEngine,

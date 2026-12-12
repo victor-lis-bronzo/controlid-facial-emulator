@@ -12,6 +12,8 @@ export type {
   ConfigDefaults,
 } from './config-types.js';
 export { DEFAULT_MONITOR_CONFIG, CONFIG_DEFAULTS } from './config-types.js';
+export type { DeviceModel, ParamSpec, ParamType } from './config-catalog.js';
+export { DEVICE_MODELS, CONFIG_CATALOG, catalogFor, defaultsFor } from './config-catalog.js';
 
 export type {
   UserRecord,

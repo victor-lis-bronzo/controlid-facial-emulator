@@ -3,13 +3,18 @@
  *
  * Stores configuration per module as a JSON blob in the `config` table (module
  * primary key, serialized `Record<string, unknown>`, ISO 8601 UTC `updatedAt`).
- * Reads merge the persisted store over the documented defaults so every
- * recognized key always resolves to a value (Req 3.4). Writes are all-or-nothing:
- * the entire patch is validated before anything is persisted, and a
- * {@link ValidationError} naming the rejected key is thrown when any module, key,
- * or value is invalid — leaving the store unchanged (Req 3.2). Successful writes
- * merge each module patch over the currently-stored values with last-write-wins
- * replace semantics (Req 3.6).
+ *
+ * What is recognized, its default, and how each value is validated is NOT coded
+ * here: it comes from the data-driven parameter catalog
+ * (`shared/config-catalog.ts`), filtered to the emulated device model (iDFace or
+ * iDFace Max). Reads merge the persisted store over the documented defaults so
+ * every recognized key always resolves to a value (Req 3.4). Writes are
+ * all-or-nothing: the entire patch is validated before anything is persisted,
+ * and a {@link ValidationError} naming the rejected key is thrown when any
+ * module, key, or value is invalid — leaving the store unchanged (Req 3.2).
+ * Successful writes merge each module patch over the currently-stored values
+ * with last-write-wins replace semantics (Req 3.6); values are stored
+ * normalized to the catalog type.
  *
  * This is a pure service over the DB — no Fastify/HTTP concerns live here.
  *
@@ -20,11 +25,14 @@ import { eq } from 'drizzle-orm';
 import type { DrizzleDb } from '../db/connection.js';
 import { config } from '../db/schema.js';
 import {
-  CONFIG_DEFAULTS,
-  DEFAULT_MONITOR_CONFIG,
+  catalogFor,
+  defaultsFor,
   type ConfigPatch,
+  type DeviceModel,
   type MonitorConfig,
+  type ParamSpec,
 } from '../shared/index.js';
+import { normalizeParam } from './param-validation.js';
 
 /**
  * Thrown when a configuration write is rejected. Carries the offending
@@ -47,9 +55,6 @@ export class ValidationError extends Error {
   }
 }
 
-/** Push_Target composed/hostname string length upper bound (Req 3.5). */
-const MAX_STRING_LENGTH = 2048;
-
 /** The recognized keys of the `monitor` module (exactly the MonitorConfig keys). */
 const MONITOR_KEYS: readonly (keyof MonitorConfig)[] = [
   'request_timeout',
@@ -58,92 +63,37 @@ const MONITOR_KEYS: readonly (keyof MonitorConfig)[] = [
   'path',
   'alive_interval',
   'enable_photo_upload',
+  'infer',
+  'inform_access_event_id',
 ];
 
-/** A validator returns `null` when the value is acceptable, or an error message. */
-type KeyValidator = (value: unknown) => string | null;
+/** Options for {@link ConfigService}. */
+export interface ConfigServiceOptions {
+  /** Emulated hardware; scopes which catalog rows apply. Default: `idface`. */
+  deviceModel?: DeviceModel;
+}
 
 function isString(value: unknown): value is string {
   return typeof value === 'string';
 }
 
-/** `alive_interval` must be a positive integer. */
-function validateAliveInterval(value: unknown): string | null {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) {
-    return 'must be a positive integer';
-  }
-  return null;
-}
-
-/** `enable_photo_upload` must be exactly 0 or 1. */
-function validateEnablePhotoUpload(value: unknown): string | null {
-  if (value !== 0 && value !== 1) {
-    return 'must be 0 or 1';
-  }
-  return null;
-}
-
-/** `port` must be a string; when non-empty, a numeric string in 1–65535. */
-function validatePort(value: unknown): string | null {
-  if (!isString(value)) {
-    return 'must be a string';
-  }
-  if (value === '') {
-    return null; // empty encodes "no target configured"
-  }
-  if (!/^\d+$/.test(value)) {
-    return 'must be a numeric string';
-  }
-  const port = Number(value);
-  if (port < 1 || port > 65535) {
-    return 'must be a port number between 1 and 65535';
-  }
-  return null;
-}
-
-/** `hostname` must be a string; when non-empty, within 1–2048 chars (Req 3.5). */
-function validateHostname(value: unknown): string | null {
-  if (!isString(value)) {
-    return 'must be a string';
-  }
-  if (value.length > MAX_STRING_LENGTH) {
-    return `must be at most ${String(MAX_STRING_LENGTH)} characters`;
-  }
-  return null;
-}
-
-/** `path`/`request_timeout` must simply be strings (bounded by the length rule). */
-function validateBoundedString(value: unknown): string | null {
-  if (!isString(value)) {
-    return 'must be a string';
-  }
-  if (value.length > MAX_STRING_LENGTH) {
-    return `must be at most ${String(MAX_STRING_LENGTH)} characters`;
-  }
-  return null;
-}
-
-/** Per-module validators for every recognized key. */
-const MONITOR_VALIDATORS: Record<keyof MonitorConfig, KeyValidator> = {
-  request_timeout: validateBoundedString,
-  hostname: validateHostname,
-  port: validatePort,
-  path: validateBoundedString,
-  alive_interval: validateAliveInterval,
-  enable_photo_upload: validateEnablePhotoUpload,
-};
-
-/** Registry of recognized modules and their validators. */
-const MODULE_VALIDATORS: Record<string, Record<string, KeyValidator>> = {
-  monitor: MONITOR_VALIDATORS as Record<string, KeyValidator>,
-};
-
 /**
  * Reads and writes emulator configuration, filling documented defaults for
- * unset keys and validating every write all-or-nothing.
+ * unset keys and validating every write all-or-nothing against the catalog.
  */
 export class ConfigService {
-  constructor(private readonly db: DrizzleDb) {}
+  readonly deviceModel: DeviceModel;
+  private readonly catalog: Map<string, Map<string, ParamSpec>>;
+  private readonly defaults: Record<string, Record<string, string | number>>;
+
+  constructor(
+    private readonly db: DrizzleDb,
+    options: ConfigServiceOptions = {},
+  ) {
+    this.deviceModel = options.deviceModel ?? 'idface';
+    this.catalog = catalogFor(this.deviceModel);
+    this.defaults = defaultsFor(this.deviceModel);
+  }
 
   /**
    * Return the stored values for `module` merged over the documented defaults.
@@ -154,16 +104,22 @@ export class ConfigService {
    * @throws ValidationError when `module` is not a recognized module.
    */
   async get(module: string, keys?: string[]): Promise<Record<string, unknown>> {
-    if (!Object.hasOwn(MODULE_DEFAULTS, module)) {
+    const defaults = this.defaults[module];
+    if (!this.catalog.has(module) || defaults === undefined) {
       throw new ValidationError(
         `Unrecognized configuration module: ${module}`,
         module,
       );
     }
-    const defaults = MODULE_DEFAULTS[module] as Record<string, unknown>;
 
     const stored = await this.readModule(module);
-    const merged: Record<string, unknown> = { ...defaults, ...stored };
+    const known = this.catalog.get(module) as Map<string, ParamSpec>;
+    const merged: Record<string, unknown> = { ...defaults };
+    for (const [key, value] of Object.entries(stored)) {
+      if (known.has(key)) {
+        merged[key] = value;
+      }
+    }
 
     if (keys === undefined) {
       return merged;
@@ -182,46 +138,81 @@ export class ConfigService {
    * Validate and persist a configuration patch, all-or-nothing (Req 3.2).
    *
    * Every module, key, and value is validated first. If any module or key is
-   * unrecognized, or any value fails type/range validation, a
+   * unrecognized (or not available on this device model), a read-only key is
+   * written, or any value fails type/range validation, a
    * {@link ValidationError} identifying the rejected key is thrown and NOTHING
    * is written. On success, each module patch is merged over the currently
    * stored module values (last-write-wins, Req 3.6) and persisted with a fresh
    * `updatedAt`.
    */
   async set(patch: ConfigPatch): Promise<void> {
-    // --- Phase 1: validate everything before touching the store. ---
+    const normalized = this.validate(patch, false);
+    await this.persist(normalized);
+  }
+
+  /**
+   * Like {@link set} but allowed to write read-only keys (e.g.
+   * `general.oem_approved_fw`, which only `set_oem_approved_fw.fcgi` may change).
+   * For internal callers only.
+   */
+  async writeInternal(patch: ConfigPatch): Promise<void> {
+    const normalized = this.validate(patch, true);
+    await this.persist(normalized);
+  }
+
+  /** Validate every entry; returns the normalized patch. Throws on the first failure. */
+  private validate(
+    patch: ConfigPatch,
+    allowReadOnly: boolean,
+  ): Record<string, Record<string, unknown>> {
+    const out: Record<string, Record<string, unknown>> = {};
     for (const [module, modulePatch] of Object.entries(patch)) {
-      if (!Object.hasOwn(MODULE_VALIDATORS, module)) {
+      const keys = this.catalog.get(module);
+      if (keys === undefined) {
         throw new ValidationError(
           `Unrecognized configuration module: ${module}`,
           module,
         );
       }
-      const validators = MODULE_VALIDATORS[module] as Record<
-        string,
-        KeyValidator
-      >;
+      if (modulePatch === null || typeof modulePatch !== 'object' || Array.isArray(modulePatch)) {
+        throw new ValidationError(
+          `Invalid value for module ${module}: must be an object of parameters`,
+          module,
+        );
+      }
+      const normalizedModule: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(modulePatch)) {
-        if (!Object.hasOwn(validators, key)) {
+        const spec = keys.get(key);
+        if (spec === undefined) {
           throw new ValidationError(
             `Unrecognized configuration key: ${module}.${key}`,
             module,
             key,
           );
         }
-        const validate = validators[key] as KeyValidator;
-        const failure = validate(value);
-        if (failure !== null) {
+        if (spec.readOnly !== undefined && !allowReadOnly) {
           throw new ValidationError(
-            `Invalid value for ${module}.${key}: ${failure}`,
+            `Invalid value for ${module}.${key}: ${spec.readOnly}`,
             module,
             key,
           );
         }
+        const result = normalizeParam(spec, value);
+        if (!result.ok) {
+          throw new ValidationError(
+            `Invalid value for ${module}.${key}: ${result.reason}`,
+            module,
+            key,
+          );
+        }
+        normalizedModule[key] = result.value;
       }
+      out[module] = normalizedModule;
     }
+    return out;
+  }
 
-    // --- Phase 2: merge each module patch over stored values and persist. ---
+  private async persist(patch: Record<string, Record<string, unknown>>): Promise<void> {
     const now = new Date().toISOString();
     for (const [module, modulePatch] of Object.entries(patch)) {
       const stored = await this.readModule(module);
@@ -239,13 +230,40 @@ export class ConfigService {
   }
 
   /**
-   * Return a deep clone of the documented defaults for every recognized module.
+   * Return a deep clone of the documented defaults for every recognized module
+   * (for the emulated device model).
    */
   getDefaults(): Record<string, Record<string, unknown>> {
-    return JSON.parse(JSON.stringify(CONFIG_DEFAULTS)) as Record<
-      string,
-      Record<string, unknown>
-    >;
+    return JSON.parse(JSON.stringify(this.defaults)) as Record<string, Record<string, unknown>>;
+  }
+
+  /** Names of the recognized modules on this device model. */
+  modules(): string[] {
+    return [...this.catalog.keys()];
+  }
+
+  /**
+   * Persist the module's defaults when the module has never been written (Req
+   * 9.3). Existing values are never touched.
+   */
+  async seedDefaults(module: string): Promise<void> {
+    const defaults = this.defaults[module];
+    if (defaults === undefined || Object.keys(await this.readModule(module)).length > 0) {
+      return;
+    }
+    this.db
+      .insert(config)
+      .values({ module, json: JSON.stringify(defaults), updatedAt: new Date().toISOString() })
+      .onConflictDoNothing()
+      .run();
+  }
+
+  /** Drop every stored value: all modules read as their documented defaults again. */
+  async resetToDefaults(): Promise<void> {
+    this.db.delete(config).run();
+    for (const module of this.modules()) {
+      await this.seedDefaults(module);
+    }
   }
 
   /**
@@ -296,11 +314,6 @@ export class ConfigService {
     return parsed as Record<string, unknown>;
   }
 }
-
-/** Documented default values keyed by module name, for merge-on-read. */
-const MODULE_DEFAULTS: Record<string, Record<string, unknown>> = {
-  monitor: DEFAULT_MONITOR_CONFIG as unknown as Record<string, unknown>,
-};
 
 /** Re-export the recognized monitor keys for test generators. */
 export { MONITOR_KEYS };

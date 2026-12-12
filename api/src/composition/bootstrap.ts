@@ -20,6 +20,11 @@
  *   - `EMULATOR_DEVICE_ID` (default: a generated synthetic integer id; validated
  *     as an integer when set).
  *   - `EMULATOR_LOGIN` / `EMULATOR_PASSWORD` (default `admin`; ≤ 64 chars).
+ *   - `EMULATOR_DEVICE_MODEL` (`idface` | `idface-max`; default `idface`; any
+ *     other value is a fatal startup error). Scopes the configuration catalog
+ *     and drives `system_information.fcgi`.
+ *   - `EMULATOR_DEVICE_SERIAL` / `EMULATOR_FIRMWARE_VERSION` (optional fake
+ *     serial number / `major.minor.patch` firmware for `system_information`).
  *
  * A persistent volume that is missing or unwritable aborts startup with a clear
  * error so the caller can exit non-zero without listening (Req 9.5, 10.4).
@@ -31,6 +36,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createDb, type DrizzleDb } from '../db/connection.js';
 import { ConfigService } from '../services/config-service.js';
+import { DEVICE_MODELS, type DeviceModel } from '../shared/config-catalog.js';
 
 /** The two supported storage modes. */
 export type StateMode = 'ephemeral' | 'persistent';
@@ -79,8 +85,20 @@ export interface ResolvedConfig {
   deviceId: number;
   login: string;
   password: string;
+  /** Emulated hardware (`EMULATOR_DEVICE_MODEL`). */
+  deviceModel: DeviceModel;
+  /** Fake serial number reported by `system_information.fcgi`. */
+  deviceSerial: string;
+  /** Fake firmware version (`major.minor.patch`) reported by `system_information.fcgi`. */
+  firmwareVersion: string;
   warnings: string[];
 }
+
+/** Default firmware version reported per model (mock; the docs give no canonical value). */
+export const DEFAULT_FIRMWARE: Record<DeviceModel, string> = {
+  idface: '6.24.0',
+  'idface-max': '7.14.0',
+};
 
 /**
  * Thrown when startup configuration is invalid and the process must abort with a
@@ -185,7 +203,61 @@ export function resolveConfig(env: EmulatorEnv): ResolvedConfig {
     DEFAULT_PASSWORD,
   );
 
-  return { mode, dbPath, dataDir, port, deviceId, login, password, warnings };
+  const deviceModel = parseDeviceModel(env.EMULATOR_DEVICE_MODEL);
+  const deviceSerial = parseSerial(env.EMULATOR_DEVICE_SERIAL, deviceModel, deviceId);
+  const firmwareVersion = parseFirmware(env.EMULATOR_FIRMWARE_VERSION, deviceModel);
+
+  return {
+    mode,
+    dbPath,
+    dataDir,
+    port,
+    deviceId,
+    login,
+    password,
+    deviceModel,
+    deviceSerial,
+    firmwareVersion,
+    warnings,
+  };
+}
+
+/** Parse/validate `EMULATOR_DEVICE_MODEL`; default `idface`. */
+function parseDeviceModel(raw: string | undefined): DeviceModel {
+  if (raw === undefined || raw.trim() === '') {
+    return 'idface';
+  }
+  const normalized = raw.trim().toLowerCase().replace(/[\s_]+/g, '-');
+  const model = DEVICE_MODELS.find((m) => m === normalized);
+  if (model === undefined) {
+    throw new BootstrapError(
+      `Invalid EMULATOR_DEVICE_MODEL "${raw}": expected one of ${DEVICE_MODELS.join(', ')}.`,
+    );
+  }
+  return model;
+}
+
+/** `EMULATOR_DEVICE_SERIAL` when set; otherwise derived from the model and device id. */
+function parseSerial(raw: string | undefined, model: DeviceModel, deviceId: number): string {
+  if (raw !== undefined && raw.trim() !== '') {
+    return raw.trim();
+  }
+  const prefix = model === 'idface-max' ? 'IDFM' : 'IDFC';
+  return `${prefix}${String(deviceId).padStart(10, '0')}`;
+}
+
+/** `EMULATOR_FIRMWARE_VERSION` when set (`major.minor.patch`); otherwise the model default. */
+function parseFirmware(raw: string | undefined, model: DeviceModel): string {
+  if (raw === undefined || raw.trim() === '') {
+    return DEFAULT_FIRMWARE[model];
+  }
+  const version = raw.trim();
+  if (!/^\d+\.\d+\.\d+$/.test(version)) {
+    throw new BootstrapError(
+      `Invalid EMULATOR_FIRMWARE_VERSION "${raw}": expected major.minor.patch (e.g. 7.14.0).`,
+    );
+  }
+  return version;
 }
 
 /** Parse/validate `EMULATOR_PORT`; default 8080; must be an integer in 1–65535. */
@@ -298,19 +370,15 @@ export async function openStore(resolved: ResolvedConfig): Promise<DrizzleDb> {
 
 /**
  * Seed the documented configuration defaults when the store has never been
- * written (Req 9.3). `ConfigService.get` already merges defaults on read, and
- * `set` is idempotent last-write-wins, so seeding the defaults for every module
- * is safe on both a fresh store and an existing one: this writes the current
- * merged values back, which equals the persisted values when they already exist
- * and equals the documented defaults when they do not.
+ * written (Req 9.3). `ConfigService.get` already merges defaults on read, so
+ * seeding only inserts the defaults of modules that have no stored row yet;
+ * modules with persisted values are left untouched.
  */
 export async function initDefaultsIfEmpty(config: ConfigService): Promise<void> {
-  const defaults = config.getDefaults();
-  for (const module of Object.keys(defaults)) {
-    // `get` fills documented defaults for unset keys; persisting the merged
-    // result seeds defaults on a fresh store while preserving existing values.
-    const current = await config.get(module);
-    await config.set({ [module]: current });
+  for (const module of config.modules()) {
+    // Persists the module's documented defaults only when it was never
+    // written, so existing (persisted) values are preserved.
+    await config.seedDefaults(module);
   }
 }
 
@@ -357,7 +425,7 @@ export async function bootstrap(
   const db = await openStore(resolved);
 
   // Seed documented defaults when the store is empty (Req 9.3).
-  const configService = new ConfigService(db);
+  const configService = new ConfigService(db, { deviceModel: resolved.deviceModel });
   await initDefaultsIfEmpty(configService);
 
   return { resolved, db };

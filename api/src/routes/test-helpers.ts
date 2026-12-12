@@ -28,6 +28,9 @@ export const TEST_RESOLVED: ResolvedConfig = {
   deviceId: 478435,
   login: 'admin',
   password: 'admin',
+  deviceModel: 'idface-max',
+  deviceSerial: 'IDFM0000478435',
+  firmwareVersion: '7.14.0',
   warnings: [],
 };
 
