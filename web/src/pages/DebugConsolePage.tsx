@@ -30,6 +30,7 @@ interface InterceptionRecord {
   outcome?: InterceptionOutcome;
   statusCode?: number;
   failureCategory?: PushFailureCategory;
+  attempts?: number;
 }
 
 type SimulateAction = 'authorized' | 'denied' | 'keep-alive';
@@ -46,7 +47,11 @@ function formatTimestamp(iso: string): string {
 }
 
 function outcomeLabel(record: InterceptionRecord): string {
-  const parts = [record.outcome, record.statusCode, record.failureCategory].filter(
+  const attempts =
+    typeof record.attempts === 'number' && record.attempts > 1
+      ? `${record.attempts} tentativas`
+      : undefined;
+  const parts = [record.outcome, record.statusCode, record.failureCategory, attempts].filter(
     (part) => part !== undefined && part !== null
   );
   return parts.length > 0 ? parts.join(' · ') : '—';
@@ -104,6 +109,7 @@ export function DebugConsolePage() {
         body: JSON.stringify(body),
       });
       setLastOutcome({ label: ACTION_LABELS[action], outcome });
+      void loadInterceptionLog();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Erro ao simular evento');
     } finally {
@@ -262,10 +268,12 @@ export function DebugConsolePage() {
         {interceptionLoading ? (
           <div className="p-8 text-center text-sm text-slate-400">Carregando log de interceptação...</div>
         ) : interceptionRecords.length === 0 ? (
+          interceptionError ? null : (
           <div className="p-8 text-center text-sm text-slate-400">
             Nenhum registro de interceptação ainda. Simule um evento para ver requisições e webhooks
             aqui.
           </div>
+          )
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">

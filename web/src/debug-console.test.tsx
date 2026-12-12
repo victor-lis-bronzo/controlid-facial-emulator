@@ -228,6 +228,57 @@ describe('Debug Console (Simulate + Interception Log)', () => {
     expect(screen.getByText('http://monitor.local/push')).toBeInTheDocument();
   });
 
+  it('renders interception records newest-first in the order returned', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const urlString = String(url);
+      if (urlString.includes('/api/identities')) return ok(200, []);
+      if (urlString.includes('/api/interception')) {
+        return ok(200, [
+          { id: 2, direction: 'outbound', method: 'POST', path: 'http://second.local/push', timestamp: '2026-09-24T12:00:02.000Z', outcome: 'success', statusCode: 200, attempts: 1 },
+          { id: 1, direction: 'inbound', method: 'POST', path: '/first.fcgi', timestamp: '2026-09-24T12:00:01.000Z' },
+        ]);
+      }
+      return ok(404, {});
+    });
+    renderDebugConsolePage();
+    await waitFor(() => expect(screen.getByText('/first.fcgi')).toBeInTheDocument());
+    const rows = screen.getAllByRole('row').slice(1);
+    expect(rows[0]).toHaveTextContent('http://second.local/push');
+    expect(rows[1]).toHaveTextContent('/first.fcgi');
+  });
+
+  it('shows retried and failed dispatch details in the log and the last outcome', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const urlString = String(url);
+      const method = init?.method ?? 'GET';
+      if (urlString.includes('/api/identities')) return ok(200, IDENTITIES);
+      if (urlString.includes('/api/interception')) {
+        return ok(200, [
+          { id: 1, direction: 'outbound', method: 'POST', path: 'http://down.local/push', timestamp: '2026-09-24T12:00:01.000Z', outcome: 'failure', statusCode: 503, failureCategory: 'http_error', attempts: 4 },
+        ]);
+      }
+      if (urlString.includes('/api/simulate/denied') && method === 'POST') {
+        return ok(200, { success: false, target: 'http://down.local/push', attempts: 4, statusCode: 503, failureCategory: 'http_error' });
+      }
+      return ok(404, {});
+    });
+    renderDebugConsolePage();
+    await waitFor(() => expect(screen.getByText(/4 tentativas/)).toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: /simular acesso negado/i }));
+    await waitFor(() => expect(screen.getByText('Falha')).toBeInTheDocument());
+  });
+
+  it('does not show the empty-state message when loading the log failed', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const urlString = String(url);
+      if (urlString.includes('/api/identities')) return ok(200, []);
+      return ok(500, { error: 'boom' });
+    });
+    renderDebugConsolePage();
+    await waitFor(() => expect(screen.queryByText(/carregando log/i)).not.toBeInTheDocument());
+    expect(screen.queryByText(/nenhum registro de interceptação/i)).not.toBeInTheDocument();
+  });
+
   it('shows an explicit empty state when the interception log has no records', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
       const urlString = String(url);
