@@ -150,6 +150,10 @@ describe('Exemplo API Monitor - NodeJS', () => {
     }
     expect(heartbeatTimers.pending().length).toBeGreaterThan(0);
     await heartbeatTimers.fireAll();
+    // The heartbeat is sent asynchronously: wait for it to reach the sample server.
+    for (let i = 0; i < 300 && !s.paths().includes('/api/notifications/device_is_alive'); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
     await container.notifier.flush();
     expect(s.paths()).toContain('/api/notifications/device_is_alive');
     const alive = JSON.parse(s.received.find((r) => r.url.endsWith('/device_is_alive'))?.body ?? '{}');

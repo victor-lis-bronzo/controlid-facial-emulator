@@ -389,6 +389,28 @@ directory. The data directory is resolved as follows:
 
 ---
 
+## Device extras (mocked)
+
+All state is in memory (files are never decoded or played; a factory reset forgets them).
+
+- **SIP intercom** (`make_sip_call`, `make_sip_conference`, `finalize_sip_call`, `get_sip_status`, the
+  `*_pjsip_audio_message` chunked upload and the `*_phone_icon` endpoints). Available on the iDFace Max and,
+  on the iDFace, only with a Pro licence (otherwise `400`). A call only starts when `pjsip.enabled=1`; it emits the
+  `sip_call` Monitor notification. `get_sip_status.status` is `-1` (disabled) or `200` (connected); the docs give
+  no example, `in_call` follows the call.
+- **Spoken access messages** (`set_audio_access_message`, `get_audio_access_message`, `has_audio_access_messages`).
+- **Kiosk icons** (`get_kiosk_icons_list`, `get_kiosk_icon`, `set_kiosk_icon`, `delete_kiosk_icon`): iDFace Max or
+  any V8; at most 4 files (`.png`, `.jpg`, `.jpeg`, `.svg`).
+- **Streaming** (`get/set/remove_streaming_logo`, PNG only; `send_video`, `set_custom_video`, `remove_custom_video`
+  on V7/V8; 2 MB per chunk, 5 MB audio, 20 MB video). The docs show no error bodies: errors are the usual
+  `error-description` JSON (`400` invalid, `404` nothing set).
+- **Network** (`set_system_network`, `check_ip_conflict`; `snmp_agent.snmp_enabled`). Values are saved and shown in
+  `system_information.network`, never applied to the host. On V8 `set_system_network` answers `{"result": 5}` on success
+  (`0` invalid IP, `1` netmask, `2` gateway, `3` port, `4` failure); earlier lines answer nothing and reject with `400`.
+- **Wi-Fi** (V8 only, `404` elsewhere): `set_wifi_source`, `wifi_scan`, `set_wifi_settings`, `get_wifi_data`,
+  `forget_wifi_connected_network`. The scan finds two mock networks, `Corporativa` (psk `senha123`) and the open
+  `Visitantes`; `set_wifi_settings` answers `{"result": 0|1|2|4}`.
+
 ## Face capacity tiers (licences)
 
 `system_information.fcgi` reports `biometrics.max_num_records` for the active tier and

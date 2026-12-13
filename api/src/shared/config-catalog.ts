@@ -504,6 +504,9 @@ const VIDEO_PLAYER: ParamSpec[] = [
   videoPlayer.int('slide_show_interval', 5000, { min: 1 }),
 ];
 
+const snmpAgent = mod('snmp_agent');
+const SNMP_AGENT: ParamSpec[] = [snmpAgent.flag('snmp_enabled', 0)];
+
 const pjsip = mod('pjsip');
 const PJSIP: ParamSpec[] = [
   pjsip.flag('enabled', 0),
@@ -597,6 +600,7 @@ export const CONFIG_CATALOG: readonly ParamSpec[] = [
   ...VIDEO_PLAYER,
   ...PJSIP,
   ...GUI_FACE_ID,
+  ...SNMP_AGENT,
   ...BARRAS,
 ];
 

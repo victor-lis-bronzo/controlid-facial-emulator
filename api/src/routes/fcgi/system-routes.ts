@@ -69,6 +69,23 @@ export function registerSystemRoutes(
     },
   );
 
+  // --- network -------------------------------------------------------------------
+  const net = container.network;
+  const post = (path: string, handler: (request: FastifyRequest) => unknown): void => {
+    app.post(path, { preHandler: requireSession }, async (request: FastifyRequest, reply: FastifyReply) => {
+      const out = handler(request);
+      json(reply);
+      return out ?? {};
+    });
+  };
+  post('/set_system_network.fcgi', (request) => net.setNetwork(bodyOf(request)));
+  post('/check_ip_conflict.fcgi', (request) => net.checkIpConflict(bodyOf(request)));
+  post('/set_wifi_source.fcgi', (request) => net.setWifiSource(bodyOf(request)));
+  post('/wifi_scan.fcgi', () => net.wifiScan());
+  post('/set_wifi_settings.fcgi', (request) => net.setWifiSettings(bodyOf(request)));
+  post('/get_wifi_data.fcgi', () => net.wifiData());
+  post('/forget_wifi_connected_network.fcgi', () => net.forgetWifi());
+
   app.get(
     '/change_idcloud_code.fcgi',
     { preHandler: requireSession },

@@ -58,6 +58,8 @@ export interface SystemServiceDeps {
   info: SystemInfoSource;
   /** Face capacity tiers (`biometrics`); absent = the model's fixed Lite figures. */
   capacity?: { maxFaces(): number; maxPossibleFaces(): number };
+  /** Saved network settings (`set_system_network`) shown in `network`. */
+  network?: { overrides(): Record<string, unknown> };
   /** The mocked hardware: a reboot drops its relay timers, a factory reset clears it. */
   hardware?: { onReboot(): void; reset(): void };
   /** Other mocked parts of the device (camera, enrollment, operation mode) that a reboot / reset touches. */
@@ -201,6 +203,7 @@ export class SystemService {
             auth802_1x_wifi: auth,
           }
         : {}),
+        ...(this.deps.network?.overrides() ?? {}),
       },
       serial: info.deviceSerial,
       version: info.firmwareVersion,
@@ -249,7 +252,7 @@ export class SystemService {
    */
   async factoryReset(options: FactoryResetOptions): Promise<void> {
     const keepAllConfig = optionalBool(options, 'keep_all_config');
-    optionalBool(options, 'keep_network_info');
+    const keepNetwork = optionalBool(options, 'keep_network_info');
     optionalBool(options, 'keep_osdp_info');
     const { db, objectStore, photos, config, state, credentials } = this.deps;
 
@@ -275,6 +278,10 @@ export class SystemService {
         await config.writeInternal({ general: { oem_approved_fw: approved } });
       }
       state.deleteMany([IDCLOUD_CODE_KEY, NTP_SERVERS_KEY, RECOVERY_PASSWORD_KEY, MASTER_PASSWORD_KEY]);
+      if (!keepNetwork) {
+        // The saved network and Wi-Fi settings (`set_system_network`, `set_wifi_settings`).
+        state.deleteMany(['network', 'wifi']);
+      }
       credentials.resetToFactory();
       this.deps.clock.reset();
     }

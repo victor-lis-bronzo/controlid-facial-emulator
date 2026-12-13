@@ -18,6 +18,8 @@
  * See design.md → "Architecture (composition root)", "Container wiring", and the
  * component interfaces for the admin services/repositories.
  */
+import { NetworkService } from '../services/network-service.js';
+import { ExtrasService } from '../services/extras-service.js';
 import { CapacityService } from '../services/capacity-service.js';
 import type { FirmwareLine } from '../shared/firmware-line.js';
 import type { DrizzleDb } from '../db/connection.js';
@@ -110,6 +112,10 @@ export interface Container {
   readonly firmwareLine: FirmwareLine;
   /** Face capacity tiers (Lite/Pro licences). */
   readonly capacity: CapacityService;
+  /** SIP intercom, spoken messages, kiosk icons, streaming logo/video (mocked). */
+  readonly extras: ExtrasService;
+  /** Network settings and the Wi-Fi API (mocked, never applied to the host). */
+  readonly network: NetworkService;
   readonly config: ConfigService;
   /** Device-level key/value state (credentials, clock offset, OEM, ...). */
   readonly deviceState: DeviceStateRepository;
@@ -368,6 +374,18 @@ export function buildContainer(
     deviceModel: resolved.deviceModel,
     now: clock.now,
   });
+  const extras = new ExtrasService({
+    config,
+    notifier,
+    deviceModel: resolved.deviceModel,
+    firmwareLine: resolved.firmwareLine,
+    sipEnabled: () => capacity.sipEnabled(),
+  });
+  const network = new NetworkService({
+    state: deviceState,
+    firmwareLine: resolved.firmwareLine,
+    defaults: DEVICE_ADDRESS,
+  });
   const system: SystemService = new SystemService({
     db,
     config,
@@ -379,8 +397,9 @@ export function buildContainer(
     objectStore,
     photos,
     hardware,
-    peripherals: [camera, enrollment, operationMode, online, pushClient, accessControl],
+    peripherals: [camera, enrollment, operationMode, online, pushClient, accessControl, extras],
     capacity,
+    network,
     info: {
       deviceId: resolved.deviceId,
       deviceModel: resolved.deviceModel,
@@ -413,6 +432,8 @@ export function buildContainer(
   return {
     firmwareLine: resolved.firmwareLine,
     capacity,
+    extras,
+    network,
     config,
     deviceState,
     clock,

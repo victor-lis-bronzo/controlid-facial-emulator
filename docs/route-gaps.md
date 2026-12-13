@@ -123,5 +123,8 @@ Implemented as Phase 5 (#128-#130): online mode (the `new_*` identification even
 Implemented as Phase 6 (#131-#136): the local access decision (credentials, access rules, time
 zones and holidays, contingency cards, antipassback, two-person rule, duress).
 
-Still documented but not implemented (Route Gaps): network settings and the push-delivery
-variant of the exports.
+Implemented as the facial-reader rework (#170-#179): firmware lines, capacity tiers, enrolment fidelity,
+Monitor `secbox`, Online audit, SIP, spoken messages, kiosk icons, streaming, network and Wi-Fi, and the
+conformance suite.
+
+Still documented but not implemented (Route Gaps): the push-delivery variant of the exports.
