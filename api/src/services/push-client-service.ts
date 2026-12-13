@@ -52,6 +52,8 @@ export interface PushClientDeps {
   http: DeviceHttpFn;
   schedule: Schedule;
   deviceId: number;
+  /** Wait the full `push_request_period` after an executed command too (default: poll again at once). */
+  strictPeriod?: boolean;
 }
 
 interface Settings {
@@ -120,7 +122,7 @@ export class PushClientService {
         const { periodMs } = await this.settings();
         // The configuration may have changed while it was being read.
         if (generation === this.generation) {
-          this.arm(generation, outcome.status === 'executed' ? 0 : periodMs);
+          this.arm(generation, outcome.status === 'executed' && this.deps.strictPeriod !== true ? 0 : periodMs);
         }
       }
     }

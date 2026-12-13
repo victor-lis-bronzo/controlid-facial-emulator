@@ -51,7 +51,12 @@ const ACCESS_LOG_DAO_FIELDS = [
   'portal_id',
   'identification_rule_id',
   'card_value',
+  'qrcode_value',
+  'pin_value',
+  'confidence',
+  'mask',
   'log_type_id',
+  'component_id',
 ] as const;
 
 export interface MonitorNotifierDeps {
@@ -147,9 +152,9 @@ export class MonitorNotifier {
         {
           ...change,
           values: Object.fromEntries(
-            ACCESS_LOG_DAO_FIELDS.filter((f) => f in change.values).map((f) => [
+            ACCESS_LOG_DAO_FIELDS.map((f) => [
               f,
-              (change.values as Record<string, string>)[f],
+              String((change.values as Record<string, unknown>)[f] ?? '0'),
             ]),
           ) as Record<string, string>,
         }
@@ -158,6 +163,7 @@ export class MonitorNotifier {
     const notification: DaoNotification = {
       object_changes: documented,
       device_id: this.deps.deviceId,
+      time: this.seconds(),
     };
     this.emit('dao', notification);
   }

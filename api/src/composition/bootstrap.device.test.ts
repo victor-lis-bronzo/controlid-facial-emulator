@@ -3,6 +3,9 @@
  * resolution (issue #114) and the model-scoped configuration seeding.
  */
 import { describe, it, expect } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { bootstrap, resolveConfig } from './bootstrap.js';
 import { ConfigService } from '../services/config-service.js';
 
@@ -45,5 +48,52 @@ describe('EMULATOR_DEVICE_MODEL / serial / firmware', () => {
     } finally {
       db.$client.close();
     }
+  });
+});
+
+describe('persisted device id (issue #145)', () => {
+  const start = async (env: Record<string, string>) => {
+    const { resolved, db } = await bootstrap(env, { onWarning: () => {} });
+    db.$client.close();
+    return resolved;
+  };
+
+  it('keeps the generated id across restarts in persistent mode', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'emu-id-'));
+    try {
+      const env = { EMULATOR_STATE_MODE: 'persistent', EMULATOR_DB_PATH: join(dir, 'e.sqlite') };
+      const first = await start(env);
+      const second = await start(env);
+      expect(second.deviceId).toBe(first.deviceId);
+      expect(second.deviceSerial).toBe(first.deviceSerial);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('lets EMULATOR_DEVICE_ID win and does not store it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'emu-id-'));
+    try {
+      const base = { EMULATOR_STATE_MODE: 'persistent', EMULATOR_DB_PATH: join(dir, 'e.sqlite') };
+      const stored = await start(base);
+      const fixed = await start({ ...base, EMULATOR_DEVICE_ID: '4242' });
+      expect(fixed.deviceId).toBe(4242);
+      expect((await start(base)).deviceId).toBe(stored.deviceId);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('draws a new id per start in ephemeral mode', async () => {
+    const ids = new Set<number>();
+    for (let i = 0; i < 5; i += 1) {
+      ids.add((await start({ EMULATOR_STATE_MODE: 'ephemeral' })).deviceId);
+    }
+    expect(ids.size).toBeGreaterThan(1);
+  });
+
+  it('reads EMULATOR_PUSH_STRICT_PERIOD (issue #146)', () => {
+    expect(resolveConfig({ EMULATOR_PUSH_STRICT_PERIOD: '1' }).pushStrictPeriod).toBe(true);
+    expect(resolveConfig({}).pushStrictPeriod).toBe(false);
   });
 });
