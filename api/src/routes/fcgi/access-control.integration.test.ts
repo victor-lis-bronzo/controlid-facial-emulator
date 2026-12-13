@@ -52,10 +52,10 @@ describe('standalone decision', () => {
     expect(outcome).toMatchObject({ source: 'local', event: 7, granted: true, reason: 'allow_rule', doors: [1], rule_ids: [rule] });
     expect((await post('/doors_state.fcgi')).doors[0].open).toBe(true);
     expect(await load('access_logs')).toEqual([
-      expect.objectContaining({ event: '7', user_id: String(user), card_value: '100', identification_rule_id: String(rule), portal_id: '1' }),
+      expect.objectContaining({ event: 7, user_id: user, card_value: 100, identification_rule_id: rule, portal_id: 1 }),
     ]);
     expect(await load('access_log_access_rules')).toHaveLength(1);
-    expect((await load('users'))[0].last_access).toBe('1700000000');
+    expect((await load('users'))[0].last_access).toBe(1700000000);
   });
 
   it('logs 3 for an unknown credential and 6 when a block rule matches', async () => {
@@ -94,7 +94,7 @@ describe('standalone decision', () => {
     await t.container.face.setImage(user, syntheticPng(320, 320, 3), { match: false });
     const outcome = await present({ type: 'face', user_id: user });
     expect(outcome).toMatchObject({ event: 7, user: { id: user, name: 'Ana' } });
-    expect((await load('access_logs'))[0]).toMatchObject({ confidence: '1800', mask: '0' });
+    expect((await load('access_logs'))[0]).toMatchObject({ confidence: 1800, mask: 0 });
   });
 });
 
@@ -113,7 +113,7 @@ describe('special cases', () => {
     const outcome = await present({ type: 'pin', pin: '777' });
     expect(outcome).toMatchObject({ event: 7, duress: true, alarm: { triggered: true } });
     expect(await load('alarm_logs')).toEqual([
-      expect.objectContaining({ cause: '12', access_log_id: String(outcome.access_log_id) }),
+      expect.objectContaining({ cause: 12, access_log_id: outcome.access_log_id }),
     ]);
   });
 
@@ -131,7 +131,7 @@ describe('special cases', () => {
 
     await present({ type: 'card', card_value: 100 });
     await t.timers.fireAll();
-    await expect.poll(async () => (await load('access_logs')).at(-1)).toMatchObject({ event: '5', user_id: String(user) });
+    await expect.poll(async () => (await load('access_logs')).at(-1)).toMatchObject({ event: 5, user_id: user });
     // Too late: the second person is now on their own.
     expect((await present({ type: 'card', card_value: 200 })).event).toBe(7);
   });

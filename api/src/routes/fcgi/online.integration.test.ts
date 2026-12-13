@@ -230,7 +230,7 @@ describe('server result and contingency (#129)', () => {
     expect((await h.post('/doors_state.fcgi')).body.doors[0].open).toBe(true);
     const logs = await h.logs();
     expect(logs).toHaveLength(1);
-    expect(logs[0]).toMatchObject({ event: '7', user_id: '6', card_value: '55' });
+    expect(logs[0]).toMatchObject({ event: 7, user_id: 6, card_value: 55 });
   });
 
   it('does nothing on event 14 (no response)', async () => {

@@ -420,10 +420,11 @@ is called out here so you can distinguish emulated behavior from the reference:
   placeholder data, not captured biometric samples.
 - **Single logical device.** One running container represents a single device
   (`device_id`); it is not a multi-device fleet simulator.
-- **Object values are strings on the wire.** `load_objects.fcgi` returns every non-null
-  value as a string (e.g. `"id": "1"`), whereas the documentation's examples show JSON
-  numbers. Numeric comparisons, ordering and `IN` lists still work numerically on fields
-  the documentation types as numbers. Request values may be numbers or strings.
+- **Object values on the wire.** `load_objects.fcgi` returns the fields the documentation types
+  as int / int64 / bool as JSON numbers (`"id": 1`), like the device; text fields, `''`, `null`
+  and integers beyond 2^53 (`cards.value` up to 2^64-1, which must not lose precision) stay
+  strings. The documented `dao` Monitor notification keeps stringified values, as in its
+  examples. Request values may be numbers or strings.
 - **`user_hash_password.fcgi` algorithm.** The documentation specifies the contract (hash
   plus the random salt used, different on every call) but not the algorithm; the emulator
   uses SHA-256 of `password + salt` (64 hex characters) with a 32-character random salt.
@@ -645,7 +646,8 @@ is called out here so you can distinguish emulated behavior from the reference:
     `template_sync_init` / `template_sync_end` only flip an in-memory flag.
   - **Remote enrollment.** The capture cannot come from a person, so a pending enrollment
     waits for `/api/enrollment/complete`, `cancel_remote_enroll` or a mock 30 s timeout (below nginx's default 60 s, so a held `sync` request answers instead of a 504).
-    `auto`, `countdown` and `extract_template` are accepted and ignored; starting one while
+    `auto` (face only) completes the capture by itself after `countdown` seconds (default 5) with the
+    mocked camera photo; `extract_template` is accepted and ignored; starting one while
     another runs is a `400`; with `sync: false` the call answers `{}`. Failures use the
     documented names (`FACE_EXISTS`, `CARD_EXISTS`, `PIN_EXISTS`, `USER_NONEXISTENT`,
     `CANCELLED`, `TIMEOUT`, `TEMPLATE_LIMIT_REACHED`). `pin` and `password` values are
@@ -699,15 +701,17 @@ is called out here so you can distinguish emulated behavior from the reference:
     `time_zones` or `portals` row that is still referenced is refused. Constraint errors name the
     failed constraint (`UNIQUE constraint failed: cards.value`).
   - `load_objects` `fields` accepts `{"object","field"}` entries of another object when the loaded
-    object carries its `<singular>_id` field (`time_spans` + `time_zones`). The answer holds one
-    array per object, aligned row by row (`LEFT` join: `{}` when nothing matches; `INNER` drops
-    such rows). The docs do not show the response shape; this is the emulator's reading. Where /
+    object carries its `<singular>_id` field (`time_spans` + `time_zones`). Each row of the loaded
+    object gets the joined columns under flat `"object.field"` keys (`time_zones.name`), `null` when
+    nothing matches under `LEFT`; `INNER` drops such rows. The docs do not show the response shape;
+    this follows what star-condomine reads from physical readers. Where /
     order by another object stays unsupported.
   - `user_set_image_list` accepts a body for images of up to 2 MB once base64-encoded (about
     2.8 MB of JSON); larger bodies answer `413`.
 - **Monitor and Push gaps.**
   - Standalone mode sends `device_is_alive` every `monitor.alive_interval` ms (default 30000, applied
     at once when changed) while a Monitor target is set and `general.online` is off.
+  - Sessions use the host clock: `set_system_time` does not expire them.
   - `set_configuration` always answers `{}` (the docs say an object with the modified parameters
     without showing one). `monitor.infer` is accepted and ignored (the device would adopt the
     last server that contacted it). The `/template`, `/fingerprint`, `/tag` and `/catra_event`

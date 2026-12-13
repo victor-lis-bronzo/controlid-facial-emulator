@@ -115,7 +115,7 @@ describe('null handling and where lists (#155, #162)', () => {
     });
     const res = await h.post('/load_objects.fcgi', { object: 'users', where: { users: { id: [1, 2] } } });
     expect(res.status).toBe(200);
-    expect(res.body.users.map((u: { id: string }) => u.id)).toEqual(['1', '2']);
+    expect(res.body.users.map((u: { id: number }) => u.id)).toEqual([1, 2]);
   });
 });
 
@@ -154,7 +154,7 @@ describe('SecBox 65793 (#160)', () => {
 });
 
 describe('load_objects fields of a joined object (#161)', () => {
-  it('returns the joined column in its own array, aligned with the rows', async () => {
+  it('returns the joined column as a flat "time_zones.name" key on each row', async () => {
     await boot();
     await h.post('/create_objects.fcgi', { object: 'time_zones', values: [{ id: 1, name: 'Office' }, { id: 2, name: 'Night' }] });
     const span = { start: 0, end: 100, sun: 0, mon: 1, tue: 1, wed: 1, thu: 1, fri: 1, sat: 0, hol1: 0, hol2: 0, hol3: 0 };
@@ -168,22 +168,56 @@ describe('load_objects fields of a joined object (#161)', () => {
       order: ['id'],
     });
     expect(res.status).toBe(200);
-    expect(res.body.time_spans).toEqual([{ id: '1' }, { id: '2' }, { id: '3' }]);
-    expect(res.body.time_zones).toEqual([{ name: 'Night' }, { name: 'Office' }, {}]);
+    // LEFT (default): the span without a matching zone stays, with null
+    expect(res.body.time_spans).toEqual([
+      { id: 1, 'time_zones.name': 'Night' },
+      { id: 2, 'time_zones.name': 'Office' },
+      { id: 3, 'time_zones.name': null },
+    ]);
+    expect(res.body.time_zones).toBeUndefined();
 
     const inner = await h.post('/load_objects.fcgi', {
       object: 'time_spans',
       fields: ['id', { object: 'time_zones', field: 'name' }],
       join: 'INNER',
+      order: ['id'],
     });
-    expect(inner.body.time_spans).toEqual([{ id: '1' }, { id: '2' }]);
-    expect(inner.body.time_zones).toEqual([{ name: 'Night' }, { name: 'Office' }]);
+    expect(inner.body.time_spans).toEqual([
+      { id: 1, 'time_zones.name': 'Night' },
+      { id: 2, 'time_zones.name': 'Office' },
+    ]);
+    expect(inner.body.time_zones).toBeUndefined();
   });
 
   it('rejects a joined object that no field links', async () => {
     await boot();
     const res = await h.post('/load_objects.fcgi', { object: 'areas', fields: [{ object: 'time_zones', field: 'name' }] });
     expect(res.status).toBe(400);
+  });
+});
+
+describe('load_objects typed values', () => {
+  it('returns int fields as numbers, keeps int64 beyond 2^53, empty strings and null as they are', async () => {
+    await boot();
+    const res = await h.app.app.inject({
+      method: 'POST',
+      url: `/create_objects.fcgi?session=${h.token}`,
+      headers: { 'content-type': 'application/json' },
+      payload: '{"object":"cards","values":[{"value":18446744073709551615,"user_id":1},{"value":123,"user_id":2}]}',
+    });
+    expect(res.statusCode).toBe(200);
+    await h.post('/create_objects.fcgi', { object: 'users', values: [{ id: 7, registration: '7', name: 'u' }] });
+
+    const cards = (await h.post('/load_objects.fcgi', { object: 'cards', order: ['id'] })).body.cards;
+    expect(cards).toEqual([
+      expect.objectContaining({ id: 1, user_id: 1, value: '18446744073709551615' }),
+      expect.objectContaining({ id: 2, user_id: 2, value: 123 }),
+    ]);
+    expect(typeof cards[0].id).toBe('number');
+    expect(typeof cards[0].value).toBe('string');
+
+    const [user] = (await h.post('/load_objects.fcgi', { object: 'users' })).body.users;
+    expect(user).toMatchObject({ id: 7, registration: '7', name: 'u', password: '', salt: '', user_type_id: null, begin_time: 0 });
   });
 });
 
