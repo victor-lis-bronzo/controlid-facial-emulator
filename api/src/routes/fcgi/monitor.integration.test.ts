@@ -3,9 +3,10 @@
  * `usb_drive`, `door`, `access_photo`, `sip_call`. Every body is asserted
  * field for field against "Introdução ao Monitor".
  */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { DeviceHarness } from '../device-test-harness.js';
 import { BLANK_JPEG, syntheticPng } from '../../services/image-utils.js';
+import { clampRequestTimeout } from '../../services/push-engine.js';
 
 let h: DeviceHarness;
 
@@ -145,12 +146,82 @@ describe('dao: object_changes of access_logs, templates, cards and alarm_logs', 
     });
   });
 
+  it('loads no record for a write when nobody would receive the dao', async () => {
+    await boot(false);
+    const load = vi.spyOn(h.app.container.objectStore, 'load');
+    await h.post('/create_objects.fcgi', { object: 'cards', values: [{ value: 1, user_id: 5 }] });
+    await h.post('/modify_objects.fcgi', { object: 'cards', values: { user_id: 6 }, where: { cards: { value: 1 } } });
+    await h.post('/destroy_objects.fcgi', { object: 'cards', where: { cards: { value: 1 } } });
+    expect(load).not.toHaveBeenCalled();
+    expect(h.pushed).toHaveLength(0);
+  });
+
+  it('survives a bulk write past the SQLite variable limit: committed, reported in full, no 500', async () => {
+    await boot();
+    const total = 33_000; // above the 32766 bound variables of one statement
+    const rows = Array.from({ length: total }, (_, i) => ({ value: String(i + 1), user_id: '1' }));
+    const result = await h.app.container.objectStore.create('cards', rows);
+    expect(result.ids).toHaveLength(total);
+    const dao = await h.pushesTo('dao');
+    expect(dao).toHaveLength(1);
+    const changes = dao[0]?.body.object_changes as { object: string; type: string; values: { id: string } }[];
+    expect(changes).toHaveLength(total);
+    expect(changes[0]).toEqual({
+      object: 'cards',
+      type: 'inserted',
+      values: expect.objectContaining({ id: '1', value: '1', user_id: '1' }),
+    });
+    expect(changes.at(-1)?.values.id).toBe(String(total));
+  }, 120_000);
+
+  it('a failing record load never fails the committed write', async () => {
+    await boot();
+    const store = h.app.container.objectStore;
+    const real = store.load.bind(store);
+    vi.spyOn(store, 'load').mockImplementation(async (...args) => {
+      if (args[0] === 'cards' && JSON.stringify(args[1]).includes('IN')) {
+        throw new Error('SQLITE_ERROR: too many SQL variables');
+      }
+      return real(...args);
+    });
+    const res = await h.post('/create_objects.fcgi', { object: 'cards', values: [{ value: 1, user_id: 5 }] });
+    expect(res.status).toBe(200);
+    expect(res.body.ids).toEqual([1]);
+    expect(await h.pushesTo('dao')).toHaveLength(0);
+  });
+
   it('never fails or delays the write when the target is down', async () => {
     await boot();
     h.pushStatus = 500;
     const res = await h.post('/create_objects.fcgi', { object: 'cards', values: [{ value: 1, user_id: 5 }] });
     expect(res.status).toBe(200);
     expect(res.body.ids).toEqual([1]);
+  });
+});
+
+describe('monitor.request_timeout', () => {
+  it('is clamped: invalid or 0 falls back to 5000, above 60000 is capped', () => {
+    expect(clampRequestTimeout('1234')).toBe(1234);
+    expect(clampRequestTimeout(1)).toBe(1);
+    expect(clampRequestTimeout('60000')).toBe(60_000);
+    expect(clampRequestTimeout('60001')).toBe(60_000);
+    expect(clampRequestTimeout('99999999999999')).toBe(60_000);
+    for (const bad of ['0', 0, '-5', 'abc', '', undefined, null, Number.NaN, Infinity]) {
+      expect(clampRequestTimeout(bad)).toBe(5000);
+    }
+    expect(clampRequestTimeout('12.9')).toBe(12);
+  });
+
+  it.each([
+    ['0', 5000],
+    ['99999999999', 60_000],
+    ['2500', 2500],
+  ])('request_timeout %s reaches the push client as %i ms', async (configured, expected) => {
+    await boot();
+    await h.configureMonitor({ request_timeout: configured });
+    await h.post('/create_objects.fcgi', { object: 'cards', values: [{ value: 1, user_id: 5 }] });
+    await h.pushesTo('dao');
+    expect(h.pushTimeouts).toEqual([expected]);
   });
 });
 

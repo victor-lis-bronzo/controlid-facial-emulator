@@ -13,8 +13,9 @@
  *   - `dispatch(endpoint, payload)`:
  *       - When no target is configured, records a `no_target` outbound entry and
  *         returns without attempting any HTTP POST (Req 5.5).
- *       - Otherwise POSTs the JSON payload with a 10 s per-request timeout
- *         (Req 5.6). A response status in 200–299 is a success (Req 5.2).
+ *       - Otherwise POSTs the JSON payload with a per-request timeout of
+ *         `monitor.request_timeout` ms (default 5 s, clamped to 1-60 s; Req 5.6
+ *         said a fixed 10 s, see README "Documented divergences"). A response status in 200–299 is a success (Req 5.2).
  *       - On timeout, connection failure, or non-2xx, it retries up to
  *         {@link maxRetries} times with a fixed {@link retryIntervalMs} interval
  *         between attempts — up to 4 attempts total (Req 5.7).
@@ -120,13 +121,21 @@ const defaultSleep: SleepFn = (ms) =>
     setTimeout(resolve, ms);
   });
 
-export class PushEngine {
-  /**
-   * Fallback per-request timeout in milliseconds (Req 5.6), used when
-   * `monitor.request_timeout` is not a positive integer.
-   */
-  public readonly timeoutMs = 10_000;
+/** Used when `monitor.request_timeout` is unset, zero or not a number (the catalog default). */
+export const DEFAULT_REQUEST_TIMEOUT_MS = 5000;
+/** Upper bound: far below the 2^31 ms where Node's `setTimeout` overflows, and sane for a push. */
+export const MAX_REQUEST_TIMEOUT_MS = 60_000;
 
+/** `monitor.request_timeout` as a usable per-request timeout in ms. */
+export function clampRequestTimeout(configured: unknown): number {
+  const value = Number(configured);
+  if (!Number.isFinite(value) || value <= 0) {
+    return DEFAULT_REQUEST_TIMEOUT_MS;
+  }
+  return Math.min(Math.max(Math.trunc(value), 1), MAX_REQUEST_TIMEOUT_MS);
+}
+
+export class PushEngine {
   /** Maximum retries after the first attempt — up to 4 attempts total (Req 5.7). */
   public readonly maxRetries = 3;
 
@@ -205,9 +214,7 @@ export class PushEngine {
     }
 
     // The per-request timeout is the configured `monitor.request_timeout` (ms).
-    const configured = Number((await this.config.get('monitor')).request_timeout);
-    const timeoutMs =
-      Number.isInteger(configured) && configured > 0 ? configured : this.timeoutMs;
+    const timeoutMs = clampRequestTimeout((await this.config.get('monitor')).request_timeout);
 
     // --- Attempt with bounded retries (up to 1 + maxRetries total). ---
     const maxAttempts = this.maxRetries + 1;

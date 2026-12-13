@@ -14,7 +14,7 @@
  *     missing id (Req 4.7) → 400.
  *   - Unknown user id on get/update/delete/photo → `NotFoundError` (Req 2.6) → 404.
  *   - `setPhoto`/`deletePhoto` confirm the user exists first, then orchestrate
- *     {@link PhotoStorage} + `setImagePath` (Req 3.1, 3.6).
+ *     {@link PhotoStorage} + `setImageState` (Req 3.1, 3.6).
  *   - `delete` removes the photo file and memberships alongside the user
  *     (Req 2.8, 3.7).
  *
@@ -97,11 +97,26 @@ export class UserAdminService {
    * The user must exist (Req 2.6). Byte/MIME validation (JPEG/PNG, ≤ 5 MB)
    * happens in the route layer before this is called.
    */
-  async setPhoto(id: number, bytes: Buffer, mime: PhotoMime, timestamp?: number): Promise<void> {
+  async setPhoto(
+    id: number,
+    bytes: Buffer,
+    mime: PhotoMime,
+    timestamp?: number,
+    /** `false` (`general.keep_user_image=0`): the photo only feeds the template and is not kept. */
+    keepImage = true,
+  ): Promise<void> {
     await this.get(id);
-    const stored = await this.photos.save(id, bytes, mime);
-    await this.users.setImagePath(id, stored.relativePath, timestamp);
     this.faceTemplates?.upsert(id, deriveFaceTemplate(bytes));
+    if (keepImage) {
+      const stored = await this.photos.save(id, bytes, mime);
+      await this.users.setImageState(id, { path: stored.relativePath, timestamp });
+    } else {
+      await this.photos.delete(id);
+      await this.users.setImageState(id, {
+        path: null,
+        timestamp: timestamp ?? 'now',
+      });
+    }
   }
 
   /** Remove a User's stored photo and clear its image path (Req 3.6). */
@@ -109,7 +124,7 @@ export class UserAdminService {
     await this.get(id);
     await this.photos.delete(id);
     this.faceTemplates?.delete([id]);
-    await this.users.setImagePath(id, null);
+    await this.users.setImageState(id, { path: null });
   }
 
   /**

@@ -132,6 +132,11 @@ export class MonitorNotifier {
 
   // --- change notifications ---------------------------------------------------
 
+  /** Whether a `dao` would go anywhere: a target is configured, or a Debug Console capture is running. */
+  async wantsDao(): Promise<boolean> {
+    return this.collector.getStore() !== undefined || (await this.deps.push.resolvePushTarget('dao')) !== null;
+  }
+
   /** `dao`: one notification carrying every change a single write made. */
   dao(changes: DaoObjectChange[]): void {
     if (changes.length === 0) {

@@ -15,7 +15,7 @@
  *   - `appendAccessLog(entry)` — insert an `access_logs` row. UNCHANGED.
  *   - `getBiometry(userId)` — synthetic biometry placeholder (Req 4.3). UNCHANGED.
  *   - Admin CRUD: `listAdmin()`, `getAdmin(id)`, `create(write)`,
- *     `update(id, write)`, `delete(id)`, `setImagePath(id, path)`, and
+ *     `update(id, write)`, `delete(id)`, `setImageState(id, state)`, and
  *     `existingIds(ids)` (Req 2.1, 2.4, 2.5, 2.7, 2.8, 3.1, 3.6, 4.7). PIN is
  *     stored in the existing `password` column (Req 2.2). Multi-table writes
  *     (user row + `users_groups` membership) run inside a Drizzle transaction so
@@ -23,7 +23,7 @@
  *
  * See requirements Req 2, 3, 4.7, and Req 7.3.
  */
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray, isNotNull } from 'drizzle-orm';
 import type { DrizzleDb } from '../db/connection.js';
 import { users, usersGroups } from '../db/schema.js';
 import type { AccessLogRecord, UserRecord } from '../shared/index.js';
@@ -319,17 +319,39 @@ export class UserRepository {
     });
   }
 
-  /** Set (or clear) a User's stored image path (Req 3.1, 3.6). */
-  async setImagePath(id: number, path: string | null, timestamp?: number): Promise<void> {
-    // `image_timestamp` (documented `users` field): when the image was stored
-    // (the caller's `timestamp` when given), 0 when the user has none.
-    const imageTimestamp = path === null ? 0 : (timestamp ?? Math.floor(this.now() / 1000));
-    this.db.update(users).set({ imagePath: path, imageTimestamp }).where(eq(users.id, id)).run();
+  /**
+   * Update a User's image state (Req 3.1, 3.6): `path` is the stored image path
+   * (`null` clears it, omitted leaves it), `timestamp` the documented
+   * `image_timestamp` (`'now'` = the device time). Without a `timestamp`, storing a path stamps the device
+   * time and clearing it resets the timestamp to 0.
+   */
+  async setImageState(
+    id: number,
+    state: { path?: string | null; timestamp?: number | 'now' },
+  ): Promise<void> {
+    const set: { imagePath?: string | null; imageTimestamp?: number } = {};
+    if (state.path !== undefined) {
+      set.imagePath = state.path;
+    }
+    if (state.timestamp !== undefined) {
+      set.imageTimestamp = state.timestamp === 'now' ? Math.floor(this.now() / 1000) : state.timestamp;
+    } else if (state.path !== undefined) {
+      set.imageTimestamp = state.path === null ? 0 : Math.floor(this.now() / 1000);
+    }
+    if (Object.keys(set).length > 0) {
+      this.db.update(users).set(set).where(eq(users.id, id)).run();
+    }
   }
 
-  /** Set only the documented `image_timestamp` (e.g. a face template enrolled without a photo). */
-  async setImageTimestamp(id: number, timestamp: number): Promise<void> {
-    this.db.update(users).set({ imageTimestamp: timestamp }).where(eq(users.id, id)).run();
+  /** The users that have a stored photo, with the `image_timestamp` (0 when never stamped). */
+  async listWithImage(): Promise<{ id: number; timestamp: number }[]> {
+    return this.db
+      .select({ id: users.id, timestamp: users.imageTimestamp })
+      .from(users)
+      .where(isNotNull(users.imagePath))
+      .orderBy(users.id)
+      .all()
+      .map((row) => ({ id: row.id, timestamp: Number(row.timestamp ?? 0) }));
   }
 
   /**

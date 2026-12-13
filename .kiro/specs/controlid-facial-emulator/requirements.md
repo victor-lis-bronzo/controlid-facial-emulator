@@ -96,7 +96,7 @@ The intended technology direction is Node.js with TypeScript and the Fastify HTT
 3. WHEN the Push_Engine dispatches a webhook, THE Push_Engine SHALL include a payload whose structure and field names match the reader event payload described in the Official_API_Documentation.
 4. WHEN the Push_Target is changed and a subsequent Simulated_Access_Event is initiated, THE Push_Engine SHALL dispatch the webhook to the most recently stored Push_Target.
 5. IF no Push_Target is present in the Configuration_Store when a Simulated_Access_Event is initiated, THEN THE Push_Engine SHALL record the event in the Interception_Log with an indication that no Push_Target is configured and SHALL not attempt an HTTP POST request.
-6. WHEN the Push_Engine sends an HTTP POST request to the Push_Target, THE Push_Engine SHALL wait a maximum of 10 seconds for a response before treating the request as timed out.
+6. WHEN the Push_Engine sends an HTTP POST request to the Push_Target, THE Push_Engine SHALL wait a maximum of `monitor.request_timeout` milliseconds (default 5000, clamped to 1-60000; superseded the fixed 10 s of the original draft) for a response before treating the request as timed out.
 7. IF the Push_Target does not return a response within the 10-second timeout, THEN THE Push_Engine SHALL retry the HTTP POST request up to 3 additional times using a fixed interval of 5 seconds between attempts.
 8. IF the Push_Target is unreachable, times out, or returns a response status code outside the range 200 to 299 after all retry attempts are exhausted, THEN THE Push_Engine SHALL record the failed dispatch in the Interception_Log with the Push_Target, the final response status code or timeout indication, and the total number of attempts made.
 

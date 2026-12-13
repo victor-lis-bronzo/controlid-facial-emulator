@@ -20,6 +20,7 @@
  * `sync`, in the response.
  */
 import { ValidationError } from '../repositories/errors.js';
+import { NotFoundError } from '../routes/errors.js';
 import type { ObjectStore } from '../repositories/object-store.js';
 import type { UserRepository } from '../repositories/user-repository.js';
 import type { DeviceModel } from '../shared/index.js';
@@ -32,7 +33,7 @@ import { hashPassword } from './password-hash.js';
 import type { MonitorNotifier } from './monitor-notifier.js';
 
 /** How long a pending enrollment waits for its capture (the docs give none; mock). */
-export const ENROLL_TIMEOUT_MS = 60_000;
+export const ENROLL_TIMEOUT_MS = 30_000;
 
 export const ENROLL_TYPES = ['card', 'face', 'biometry', 'pin', 'password'] as const;
 export type EnrollType = (typeof ENROLL_TYPES)[number];
@@ -94,11 +95,8 @@ interface Pending {
 export interface EnrollmentDeps {
   notifier: Pick<MonitorNotifier, 'enrollment'>;
   config: Pick<ConfigService, 'get'>;
-  face: Pick<FaceService, 'analyze'>;
+  face: Pick<FaceService, 'analyze' | 'storePhoto'>;
   users: Pick<UserRepository, 'existingIds'>;
-  userAdmin: {
-    setPhoto(id: number, bytes: Buffer, mime: 'image/jpeg' | 'image/png', timestamp?: number): Promise<void>;
-  };
   store: Pick<ObjectStore, 'load' | 'create' | 'modify'>;
   deviceId: number;
   deviceModel: DeviceModel;
@@ -255,11 +253,29 @@ export class EnrollmentService {
       this.end(capture.error);
       return this.state();
     }
-    const outcome =
-      pending.type === 'face' ? await this.captureFace(pending, capture)
-      : pending.type === 'card' ? await this.captureCard(pending, capture)
-      : pending.type === 'pin' ? await this.capturePin(pending, capture)
-      : await this.capturePassword(pending, capture);
+    if (pending.save && pending.userId !== undefined) {
+      // The user may have been deleted since the enrollment started.
+      if (!(await this.deps.users.existingIds([pending.userId])).has(pending.userId)) {
+        if (this.pending === pending) {
+          this.end('USER_NONEXISTENT');
+        }
+        return this.state();
+      }
+    }
+    let outcome: Outcome;
+    try {
+      outcome =
+        pending.type === 'face' ? await this.captureFace(pending, capture)
+        : pending.type === 'card' ? await this.captureCard(pending, capture)
+        : pending.type === 'pin' ? await this.capturePin(pending, capture)
+        : await this.capturePassword(pending, capture);
+    } catch (error) {
+      if (error instanceof NotFoundError && this.pending === pending) {
+        this.end('USER_NONEXISTENT'); // deleted while the capture was being stored
+        return this.state();
+      }
+      throw error;
+    }
     if (this.pending !== pending) {
       return this.state(); // cancelled / timed out while the capture was being checked
     }
@@ -312,7 +328,7 @@ export class EnrollmentService {
       return { error: 'UNKNOWN', extra: {} };
     }
     if (pending.save && pending.userId !== undefined && analysis.mime !== undefined) {
-      await this.deps.userAdmin.setPhoto(pending.userId, capture.image, analysis.mime);
+      await this.deps.face.storePhoto(pending.userId, capture.image, analysis.mime);
     }
     const asTemplate = await this.wantsTemplate(pending);
     const template = deriveFaceTemplate(capture.image).toString('base64');

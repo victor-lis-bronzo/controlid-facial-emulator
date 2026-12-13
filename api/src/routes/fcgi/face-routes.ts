@@ -6,14 +6,18 @@
  * Binary bodies (`application/octet-stream`) reach the handlers as a `Buffer`
  * (see the parser in `app.ts`); a request without one gets a `400`.
  */
-import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerHookHandler } from 'fastify';
 import type { Container } from '../../composition/container.js';
 import { BadRequestError } from '../errors.js';
 
-/** Largest JSON body of `user_set_image_list` (docs: 2 MB) and octet-stream image bodies. */
+/** Largest JSON body of `user_set_image_list` (docs: 2 MB). */
 export const IMAGE_LIST_BODY_LIMIT = 2 * 1024 * 1024;
-/** Octet-stream bodies are checked by the service (a documented error), so the framework limit is looser. */
-export const BINARY_BODY_LIMIT = 8 * 1024 * 1024;
+/**
+ * Octet-stream bodies (photos, raw captures): the docs' 2 MB, enforced by the body
+ * parser (which runs before the session check). A photo of exactly 2 MB still reaches
+ * the service, which answers the documented error; anything larger is a `413`.
+ */
+export const BINARY_BODY_LIMIT = 2 * 1024 * 1024;
 
 export function bodyOf(request: FastifyRequest): Record<string, unknown> {
   const body = request.body;
@@ -67,10 +71,15 @@ export function registerFaceRoutes(
 
   // --- photos -----------------------------------------------------------------
 
-  app.get('/user_list_images.fcgi', guard, async (request, reply) => {
+  // The docs show it as a GET in one page and as a POST in another: both are served
+  // (`get_timestamp` in the query string or, for a POST, in the JSON body).
+  const listImages = async (request: FastifyRequest, reply: FastifyReply): Promise<unknown> => {
     reply.type('application/json');
-    return face.listImages(flagOf(queryOf(request).get_timestamp, false));
-  });
+    const raw = queryOf(request).get_timestamp ?? bodyOf(request).get_timestamp;
+    return face.listImages(flagOf(raw, false));
+  };
+  app.get('/user_list_images.fcgi', guard, listImages);
+  app.post('/user_list_images.fcgi', guard, listImages);
 
   app.post('/user_get_image_list.fcgi', guard, async (request, reply) => {
     const { user_ids: userIds } = bodyOf(request);
@@ -94,6 +103,7 @@ export function registerFaceRoutes(
         results: await face.setImageList(body.user_images, {
           match: flagOf(body.match, false),
           bypassQualityScore: flagOf(body.bypass_quality_score, false),
+          importMode: flagOf(body.import, false),
         }),
       };
     },

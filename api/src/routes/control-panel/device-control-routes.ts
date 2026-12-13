@@ -18,8 +18,11 @@ import type { FastifyInstance } from 'fastify';
 import type { Container } from '../../composition/container.js';
 import { ENROLL_ERRORS, type EnrollError } from '../../services/enrollment-service.js';
 import { OPERATION_MODES, type OperationModeName } from '../../services/operation-mode-service.js';
-import { BadRequestError } from '../errors.js';
+import { BadRequestError, HttpError } from '../errors.js';
 import { BINARY_BODY_LIMIT, bodyOf } from '../fcgi/face-routes.js';
+
+/** A 2 MB image as Base64 in JSON (4/3 larger), plus the envelope. */
+const SNAPSHOT_BODY_LIMIT = Math.ceil((BINARY_BODY_LIMIT * 4) / 3) + 1024;
 
 const MAX_EVENT_LENGTH = 512;
 
@@ -71,7 +74,7 @@ export function registerDeviceControlRoutes(app: FastifyInstance, container: Con
   });
 
   // Raw JPEG / PNG bytes (octet-stream) or `{ "image_base64": "..." }`.
-  app.post('/api/camera/snapshot', { bodyLimit: BINARY_BODY_LIMIT }, async (request) => {
+  app.post('/api/camera/snapshot', { bodyLimit: SNAPSHOT_BODY_LIMIT }, async (request) => {
     const body = request.body;
     const bytes =
       Buffer.isBuffer(body) ? body
@@ -80,6 +83,9 @@ export function registerDeviceControlRoutes(app: FastifyInstance, container: Con
       : null;
     if (bytes === null) {
       throw new BadRequestError("Send the image as application/octet-stream or as {\"image_base64\": \"...\"}.");
+    }
+    if (bytes.length > BINARY_BODY_LIMIT) {
+      throw new HttpError(413, 'The snapshot must not exceed 2 MB.');
     }
     camera.setSnapshot(bytes);
     return snapshotInfo();

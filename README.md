@@ -591,7 +591,7 @@ is called out here so you can distinguish emulated behavior from the reference:
     hashes them together); `is_valid_biometry` means valid Base64 of at least 16 bytes;
     `template_sync_init` / `template_sync_end` only flip an in-memory flag.
   - **Remote enrollment.** The capture cannot come from a person, so a pending enrollment
-    waits for `/api/enrollment/complete`, `cancel_remote_enroll` or a mock 60 s timeout.
+    waits for `/api/enrollment/complete`, `cancel_remote_enroll` or a mock 30 s timeout (below nginx's default 60 s, so a held `sync` request answers instead of a 504).
     `auto`, `countdown` and `extract_template` are accepted and ignored; starting one while
     another runs is a `400`; with `sync: false` the call answers `{}`. Failures use the
     documented names (`FACE_EXISTS`, `CARD_EXISTS`, `PIN_EXISTS`, `USER_NONEXISTENT`,

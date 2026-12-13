@@ -78,6 +78,9 @@ export const FACE_ERRORS: Readonly<Record<number, string>> = {
 /** Quality errors that `bypass_quality_score` skips (codes 4-9). */
 const QUALITY_CODES = new Set([4, 5, 6, 7, 8, 9]);
 
+/** Checks `import=1` skips (docs: grayscale and multiple faces). */
+const IMPORT_SKIPPED_CODES = new Set([11, 12]);
+
 /** Scores that make a forced quality error self-consistent (values from the docs' examples). */
 const FORCED_SCORES: Readonly<Record<number, Partial<FaceScores>>> = {
   4: { horizontal_center_offset: 1200, vertical_center_offset: -75 },
@@ -92,10 +95,16 @@ function fail(code: number, message: string = FACE_ERRORS[code] ?? 'Unknown erro
 }
 
 export interface FaceServiceDeps {
-  users: Pick<UserRepository, 'existingIds' | 'setImageTimestamp' | 'getImageWithMime'>;
+  users: Pick<UserRepository, 'existingIds' | 'setImageState' | 'listWithImage' | 'getImageWithMime'>;
   /** Stores the photo (and keeps the user's template in step). */
   userAdmin: {
-    setPhoto(id: number, bytes: Buffer, mime: 'image/jpeg' | 'image/png', timestamp?: number): Promise<void>;
+    setPhoto(
+      id: number,
+      bytes: Buffer,
+      mime: 'image/jpeg' | 'image/png',
+      timestamp?: number,
+      keepImage?: boolean,
+    ): Promise<void>;
   };
   store: Pick<ObjectStore, 'load' | 'modify'>;
   templates: FaceTemplateRepository;
@@ -109,6 +118,31 @@ export interface SetImageOptions {
   timestamp: number;
   match: boolean;
   bypassQualityScore: boolean;
+  /** `import=1`: skip the grayscale and multiple-faces checks (docs: `user_set_image`). */
+  importMode?: boolean;
+  /** Templates to match against, shared by a batch (loaded on demand when absent). */
+  index?: TemplateIndex;
+}
+
+/** The stored templates by user, loaded once and kept in step by a batch. */
+export type TemplateIndex = Map<number, Buffer>;
+
+/** Most user ids one request may carry. */
+export const MAX_USER_IDS = 1000;
+
+/** `user_ids`: an array of positive integers, at most {@link MAX_USER_IDS}. */
+export function validateUserIds(value: unknown, field = 'user_ids'): number[] {
+  if (
+    !Array.isArray(value) ||
+    value.length > MAX_USER_IDS ||
+    !value.every((v) => typeof v === 'number' && Number.isSafeInteger(v) && v > 0)
+  ) {
+    throw new ValidationError(
+      `Field '${field}' must be an array of at most ${String(MAX_USER_IDS)} positive integers.`,
+      field,
+    );
+  }
+  return value as number[];
 }
 
 export class FaceService {
@@ -152,19 +186,28 @@ export class FaceService {
     return value === 1 || value === '1';
   }
 
+  /** Every stored template (of an existing user), loaded once. */
+  loadIndex(): TemplateIndex {
+    return new Map(this.deps.templates.all().map((row) => [row.userId, row.template]));
+  }
+
   /** The match info of a template against the stored ones (other than `exceptUser`), or `null`. */
-  private findMatch(template: Buffer, options: { exceptUser?: number; onlyUser?: number } = {}): MatchInfo | null {
+  private findMatch(
+    template: Buffer,
+    index: TemplateIndex,
+    options: { exceptUser?: number; onlyUser?: number; alwaysSimilarity?: boolean } = {},
+  ): MatchInfo | null {
     let best: { userId: number; score: number } | null = null;
-    for (const stored of this.deps.templates.all()) {
-      if (stored.userId === options.exceptUser) {
+    for (const [userId, stored] of index) {
+      if (userId === options.exceptUser) {
         continue;
       }
-      if (options.onlyUser !== undefined && stored.userId !== options.onlyUser) {
+      if (options.onlyUser !== undefined && userId !== options.onlyUser) {
         continue;
       }
-      const score = matchScore(template, stored.template);
+      const score = matchScore(template, stored);
       if (score >= MATCH_SCORE_THRESHOLD && (best === null || score > best.score)) {
-        best = { userId: stored.userId, score };
+        best = { userId, score };
       }
     }
     if (best === null) {
@@ -173,7 +216,9 @@ export class FaceService {
     return {
       match_user_id: best.userId,
       match_score: best.score,
-      ...(this.deps.deviceModel === 'idface-max' ? { match_similarity: matchSimilarity(best.score) } : {}),
+      ...(options.alwaysSimilarity === true || this.deps.deviceModel === 'idface-max' ?
+        { match_similarity: matchSimilarity(best.score) }
+      : {}),
     };
   }
 
@@ -184,7 +229,13 @@ export class FaceService {
    */
   async analyze(
     bytes: Buffer,
-    options: { match?: boolean; bypassQualityScore?: boolean; exceptUser?: number } = {},
+    options: {
+      match?: boolean;
+      bypassQualityScore?: boolean;
+      importMode?: boolean;
+      exceptUser?: number;
+      index?: TemplateIndex;
+    } = {},
   ): Promise<FaceAnalysis & { template?: Buffer; mime?: 'image/jpeg' | 'image/png' }> {
     if (bytes.length >= MAX_FACE_IMAGE_BYTES) {
       return { success: false, errors: [fail(1, 'Image file must be smaller than 2 MB.')] };
@@ -215,7 +266,10 @@ export class FaceService {
 
     const scores = deriveScores(bytes, info.width, info.height);
     const forced = this.forcedError;
-    if (forced !== null && !(options.bypassQualityScore === true && QUALITY_CODES.has(forced))) {
+    const skipped =
+      (options.bypassQualityScore === true && QUALITY_CODES.has(forced ?? 0)) ||
+      (options.importMode === true && IMPORT_SKIPPED_CODES.has(forced ?? 0));
+    if (forced !== null && !skipped) {
       if (forced === 2) {
         return { success: false, errors: [fail(2)] };
       }
@@ -224,7 +278,9 @@ export class FaceService {
 
     const template = deriveFaceTemplate(bytes);
     if (options.match === true) {
-      const found = this.findMatch(template, { exceptUser: options.exceptUser });
+      const found = this.findMatch(template, options.index ?? this.loadIndex(), {
+        exceptUser: options.exceptUser,
+      });
       if (found !== null) {
         return { success: false, scores, errors: [fail(3)], info: found };
       }
@@ -233,12 +289,8 @@ export class FaceService {
   }
 
   /** Public response of an analysis: internal fields stripped, template added when asked for. */
-  private async present(
-    analysis: FaceAnalysis & { template?: Buffer },
-    withTemplate: boolean,
-  ): Promise<FaceAnalysis> {
+  private present(analysis: FaceAnalysis & { template?: Buffer }, withTemplate: boolean): FaceAnalysis {
     const { template, ...rest } = analysis as FaceAnalysis & { template?: Buffer; mime?: string };
-    delete (rest as { mime?: string }).mime;
     const out: FaceAnalysis = {
       ...(rest.scores === undefined ? {} : { scores: rest.scores }),
       success: rest.success,
@@ -273,19 +325,39 @@ export class FaceService {
     const analysis = await this.analyze(bytes, {
       match: options.match,
       bypassQualityScore: options.bypassQualityScore,
+      importMode: options.importMode,
       exceptUser: userId,
+      index: options.index,
     });
     if (analysis.success && analysis.mime !== undefined) {
-      await this.deps.userAdmin.setPhoto(userId, bytes, analysis.mime, options.timestamp);
+      await this.storePhoto(userId, bytes, analysis.mime, options.timestamp);
+      if (analysis.template !== undefined) {
+        options.index?.set(userId, analysis.template);
+      }
     }
-    return { user_id: userId, ...(await this.present(analysis, await this.returnsTemplate())) };
+    return { user_id: userId, ...this.present(analysis, await this.returnsTemplate()) };
+  }
+
+  /**
+   * Store a validated photo. With `general.keep_user_image=0` the photo only feeds the
+   * template and is not kept (docs: "Remoção de foto do usuário após o cadastro").
+   */
+  async storePhoto(
+    userId: number,
+    bytes: Buffer,
+    mime: 'image/jpeg' | 'image/png',
+    timestamp?: number,
+  ): Promise<void> {
+    const keep = (await this.deps.config.get('general', ['keep_user_image'])).keep_user_image;
+    await this.deps.userAdmin.setPhoto(userId, bytes, mime, timestamp, !(keep === 0 || keep === '0'));
   }
 
   /** `user_set_image_list.fcgi`: one result per entry, in order. */
   async setImageList(
     entries: unknown[],
-    options: { match: boolean; bypassQualityScore: boolean },
+    options: { match: boolean; bypassQualityScore: boolean; importMode?: boolean },
   ): Promise<({ user_id: number } & FaceAnalysis)[]> {
+    const index = options.match ? this.loadIndex() : undefined; // once per batch
     const results: ({ user_id: number } & FaceAnalysis)[] = [];
     for (const raw of entries) {
       const entry = (raw !== null && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
@@ -310,6 +382,8 @@ export class FaceService {
             timestamp: entry.timestamp,
             match: options.match,
             bypassQualityScore: options.bypassQualityScore,
+            importMode: options.importMode,
+            index,
           }),
         );
       }
@@ -322,16 +396,14 @@ export class FaceService {
     return this.present(await this.analyze(bytes, { match }), false);
   }
 
-  /** `user_list_images.fcgi`: the users that have an image (their `image_timestamp` is set). */
+  /** `user_list_images.fcgi`: the users that have a stored photo (a 0 timestamp included). */
   async listImages(
     getTimestamp: boolean,
   ): Promise<{ user_ids: number[] } | { image_info: { user_id: number; timestamp: number }[] }> {
-    const rows = await this.deps.store.load(
-      'users',
-      { image_timestamp: { '>': 0 } },
-      { fields: ['id', 'image_timestamp'], order: ['id'] },
-    );
-    const info = rows.map((row) => ({ user_id: Number(row.id), timestamp: Number(row.image_timestamp) }));
+    const info = (await this.deps.users.listWithImage()).map((row) => ({
+      user_id: row.id,
+      timestamp: row.timestamp,
+    }));
     return getTimestamp ? { image_info: info } : { user_ids: info.map((i) => i.user_id) };
   }
 
@@ -402,6 +474,7 @@ export class FaceService {
     match: boolean,
   ): Promise<{ user_id: unknown; success: boolean; errors?: FaceError[]; info?: MatchInfo }[]> {
     const results: { user_id: unknown; success: boolean; errors?: FaceError[]; info?: MatchInfo }[] = [];
+    const index = match ? this.loadIndex() : undefined; // once per batch
     for (const raw of entries) {
       const entry = (raw !== null && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
       const userId = typeof entry.user_id === 'number' ? entry.user_id : Number.NaN;
@@ -420,15 +493,15 @@ export class FaceService {
       ) {
         reject(fail(1, "Failed: Invalid member 'timestamp' (int expected)"));
       } else {
-        const found = match ? this.findMatch(template, { exceptUser: userId }) : null;
+        const found = index !== undefined ? this.findMatch(template, index, { exceptUser: userId }) : null;
         if (found !== null) {
           reject(fail(3), found);
         } else {
           this.deps.templates.upsert(userId, template);
-          await this.deps.users.setImageTimestamp(
-            userId,
-            typeof entry.timestamp === 'number' ? entry.timestamp : Math.floor(this.deps.now() / 1000),
-          );
+          index?.set(userId, template);
+          await this.deps.users.setImageState(userId, {
+            timestamp: typeof entry.timestamp === 'number' ? entry.timestamp : Math.floor(this.deps.now() / 1000),
+          });
           results.push({ user_id: userId, success: true });
         }
       }
@@ -454,10 +527,7 @@ export class FaceService {
     }
     let ids: number[];
     if (input.user_ids !== undefined) {
-      if (!Array.isArray(input.user_ids) || !input.user_ids.every((v) => Number.isSafeInteger(v))) {
-        throw new ValidationError("Field 'user_ids' must be an array of integers.", 'user_ids');
-      }
-      ids = input.user_ids as number[];
+      ids = validateUserIds(input.user_ids);
     } else {
       const id = input.user_id;
       if (typeof id !== 'number' || !Number.isSafeInteger(id)) {
@@ -469,8 +539,9 @@ export class FaceService {
       ids = [id];
     }
     this.deps.templates.delete(ids);
-    if (ids.length > 0) {
-      await this.deps.store.modify('users', { image_timestamp: 0 }, { id: { IN: ids } });
+    for (let i = 0; i < ids.length; i += 500) {
+      // the object store caps an IN list at 999 elements
+      await this.deps.store.modify('users', { image_timestamp: 0 }, { id: { IN: ids.slice(i, i + 500) } });
     }
   }
 
@@ -492,7 +563,9 @@ export class FaceService {
     if (userId !== undefined && (typeof userId !== 'number' || !Number.isSafeInteger(userId))) {
       throw new ValidationError("Field 'user_id' must be an integer.", 'user_id');
     }
-    const found = this.findMatch(template, {
+    // The docs' example always carries match_similarity, whatever the model.
+    const found = this.findMatch(template, this.loadIndex(), {
+      alwaysSimilarity: true,
       ...(typeof userId === 'number' && userId !== 0 ? { onlyUser: userId } : {}),
     });
     return found === null ? { match: false } : { match: true, info: found };

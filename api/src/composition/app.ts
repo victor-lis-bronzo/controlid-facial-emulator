@@ -120,7 +120,7 @@ const KNOWN_FCGI_ROUTES: Record<string, ReadonlyArray<'GET' | 'POST'>> = {
   '/user_get_image.fcgi': ['GET', 'POST'],
   '/user_set_image.fcgi': ['POST'],
   '/user_destroy_image.fcgi': ['POST'],
-  '/user_list_images.fcgi': ['GET'],
+  '/user_list_images.fcgi': ['GET', 'POST'],
   '/user_get_image_list.fcgi': ['POST'],
   '/user_set_image_list.fcgi': ['POST'],
   '/user_test_image.fcgi': ['POST'],

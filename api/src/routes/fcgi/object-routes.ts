@@ -55,6 +55,7 @@ import {
 } from '../../shared/index.js';
 import type { LoadOptions } from '../../repositories/object-store.js';
 import { hashPassword } from '../../services/password-hash.js';
+import { validateUserIds } from '../../services/face-service.js';
 import { BadRequestError, HttpError } from '../errors.js';
 import { BINARY_BODY_LIMIT, binaryBody, flagOf, intOf } from './face-routes.js';
 import {
@@ -320,6 +321,7 @@ export async function registerObjectRoutes(
           timestamp: intOf(query.timestamp, 'timestamp'),
           match: flagOf(query.match, false),
           bypassQualityScore: flagOf(query.bypass_quality_score, false),
+          importMode: flagOf(query.import, false),
         });
       }
 
@@ -387,8 +389,9 @@ export async function registerObjectRoutes(
         return { success: true };
       }
       if (Array.isArray(body.user_ids)) {
-        const existing = await container.users.existingIds(body.user_ids as number[]);
-        for (const id of body.user_ids as number[]) {
+        const ids = validateUserIds(body.user_ids);
+        const existing = await container.users.existingIds(ids);
+        for (const id of ids) {
           if (existing.has(id)) {
             await container.userAdmin.deletePhoto(id);
           }

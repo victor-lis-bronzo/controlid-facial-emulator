@@ -10,7 +10,7 @@
  *
  * Test seams: {@link BuildContainerOverrides} lets tests inject a non-network
  * `pushHttpPost` and a no-op `pushSleep` into the {@link PushEngine} so
- * integration tests never trigger the real 10 s timeout / 4×5 s retry sleeps,
+ * integration tests never trigger the real push timeout / 4×5 s retry sleeps,
  * and a `photoStorage` seam so tests inject an in-memory photo store instead of
  * touching disk. Production callers pass no overrides and get the real
  * undici-backed client and a disk-backed {@link PhotoStorage}.
@@ -131,6 +131,7 @@ export interface Container {
   readonly camera: CameraService;
   /** Mocked face recognition: photos, templates, validation. */
   readonly face: FaceService;
+  readonly faceTemplates: FaceTemplateRepository;
   /** Remote enrollment (`remote_enroll` & co). */
   readonly enrollment: EnrollmentService;
   // --- Admin Management Panel additions (task 6.2). ---
@@ -191,9 +192,13 @@ export function buildContainer(
     photo: () => camera.accessPhoto(),
   });
   // Every write to access_logs / templates / cards / alarm_logs is reported to the Monitor.
-  const objectStore = new ObjectStore(db, (changes) => {
-    notifier.dao(changes);
-  });
+  const objectStore = new ObjectStore(
+    db,
+    (changes) => {
+      notifier.dao(changes);
+    },
+    () => notifier.wantsDao(),
+  );
   audit.onRecord((entry) => {
     if (entry.category === 'usb') {
       notifier.usbDrive(entry.message);
@@ -260,7 +265,6 @@ export function buildContainer(
     config,
     face,
     users,
-    userAdmin,
     store: objectStore,
     deviceId: resolved.deviceId,
     deviceModel: resolved.deviceModel,
@@ -330,6 +334,7 @@ export function buildContainer(
     operationMode,
     camera,
     face,
+    faceTemplates,
     enrollment,
     photos,
     groups,

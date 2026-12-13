@@ -41,9 +41,14 @@ export class FaceTemplateRepository {
       .map((row) => ({ userId: row.userId, template: Buffer.from(row.template, 'base64') }));
   }
 
-  /** Number of distinct users that have a template. */
+  /** Number of distinct users that have a template (counted by the database, nothing is loaded). */
   countDistinct(): number {
-    return this.all().length;
+    const row = this.db
+      .select({ count: sql<number>`COUNT(*)` })
+      .from(faceTemplates)
+      .where(LIVE)
+      .get();
+    return Number(row?.count ?? 0);
   }
 
   delete(userIds: number[]): void {

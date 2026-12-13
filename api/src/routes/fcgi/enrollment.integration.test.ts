@@ -316,10 +316,52 @@ describe('pin and password', () => {
   });
 });
 
+describe('the user disappears while the enrollment is pending', () => {
+  it('a deleted user ends the enrollment with USER_NONEXISTENT instead of leaving it pending', async () => {
+    const user = await h.createUser();
+    const request = await startSync({ type: 'face', user_id: user, save: true });
+    await h.post('/destroy_objects.fcgi', { object: 'users', where: { users: { id: user } } });
+    const done = await complete({ image_base64: photo(1).toString('base64') });
+    expect(done.body).toMatchObject({
+      enroller_state: 'NORMAL_STATE',
+      last_enroll: false,
+      last_enroll_error: 'USER_NONEXISTENT',
+    });
+    expect((await request.result).body).toEqual({
+      success: false,
+      user_id: user,
+      device_id: DEVICE_ID,
+      error: 'USER_NONEXISTENT',
+    });
+    expect(h.app.timers.pending()).toEqual([]);
+  });
+
+  it('the same holds for a card', async () => {
+    const user = await h.createUser();
+    const request = await startSync({ type: 'card', user_id: user, save: true });
+    await h.post('/destroy_objects.fcgi', { object: 'users', where: { users: { id: user } } });
+    await complete({ value: 77 });
+    expect((await request.result).body).toMatchObject({ success: false, error: 'USER_NONEXISTENT' });
+    expect((await h.post('/load_objects.fcgi', { object: 'cards' })).body.cards ?? []).toHaveLength(0);
+  });
+});
+
+describe('general.keep_user_image=0', () => {
+  it('a saved face enrollment keeps the template and the timestamp but not the photo', async () => {
+    await h.post('/set_configuration.fcgi', { general: { keep_user_image: '0' } });
+    const user = await h.createUser();
+    const request = await startSync({ type: 'face', user_id: user, save: true });
+    await complete({ image_base64: photo(1).toString('base64') });
+    expect((await request.result).body.success).toBe(true);
+    expect((await h.get(`/user_get_image.fcgi?user_id=${user}`)).status).toBe(404);
+    expect((await h.get('/face_template_count_distinct.fcgi')).body).toEqual({ count: 1 });
+  });
+});
+
 describe('timeout, reboot and factory reset', () => {
   it('times out like the real enrollment', async () => {
     const request = await startSync({ type: 'card' });
-    expect(h.app.timers.pending()).toEqual([60_000]);
+    expect(h.app.timers.pending()).toEqual([30_000]); // below nginx's 60 s proxy_read_timeout
     await h.app.timers.fireAll();
     expect((await request.result).body).toMatchObject({ success: false, error: 'TIMEOUT' });
     expect(await state()).toMatchObject({ enroller_state: 'NORMAL_STATE', last_enroll_error: 'TIMEOUT' });

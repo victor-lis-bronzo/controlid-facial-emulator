@@ -1,7 +1,7 @@
 /**
  * Photo batch endpoints and face / fingerprint template operations (#123, #124).
  */
-import { describe, it, expect, afterEach, beforeEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { DeviceHarness } from '../device-test-harness.js';
 import { syntheticPng } from '../../services/image-utils.js';
 
@@ -195,6 +195,172 @@ describe('user_test_image', () => {
   it('needs a binary body', async () => {
     expect((await h.post('/user_test_image.fcgi', {})).status).toBe(400);
     expect((await h.call('GET', '/user_test_image.fcgi')).status).toBe(405);
+  });
+});
+
+describe('user_list_images: GET and POST', () => {
+  it('both methods answer the same, get_timestamp in the query or the JSON body', async () => {
+    const a = await h.createUser('A');
+    await h.post('/user_set_image_list.fcgi', { user_images: [{ user_id: a, timestamp: 42, image: b64(photo(1)) }] });
+    expect((await h.get('/user_list_images.fcgi')).body).toEqual({ user_ids: [a] });
+    expect((await h.post('/user_list_images.fcgi')).body).toEqual({ user_ids: [a] });
+    expect((await h.post('/user_list_images.fcgi', { get_timestamp: 1 })).body).toEqual({
+      image_info: [{ user_id: a, timestamp: 42 }],
+    });
+    expect((await h.call('POST', '/user_list_images.fcgi?get_timestamp=1', {})).body).toEqual({
+      image_info: [{ user_id: a, timestamp: 42 }],
+    });
+  });
+
+  it('lists a user whose photo has timestamp 0', async () => {
+    const a = await h.createUser('A');
+    await h.post('/user_set_image_list.fcgi', { user_images: [{ user_id: a, timestamp: 0, image: b64(photo(1)) }] });
+    expect((await h.get('/user_list_images.fcgi')).body).toEqual({ user_ids: [a] });
+    expect((await h.get('/user_list_images.fcgi?get_timestamp=1')).body).toEqual({
+      image_info: [{ user_id: a, timestamp: 0 }],
+    });
+  });
+
+  it('does not list a user that only has a template enrolled', async () => {
+    const a = await h.createUser('A');
+    const template = (await h.binary('/face_template_extract.fcgi', photo(1))).body.face_template;
+    await h.post('/face_template_enroll.fcgi', {
+      face_templates: [{ user_id: a, face_template: template, timestamp: 9 }],
+    });
+    expect((await h.get('/user_list_images.fcgi')).body).toEqual({ user_ids: [] });
+  });
+});
+
+describe('general.keep_user_image=0', () => {
+  it('registers the template and the timestamp but keeps no photo', async () => {
+    await h.post('/set_configuration.fcgi', { general: { keep_user_image: '0' } });
+    const a = await h.createUser('A');
+    const res = await h.call('POST', `/user_set_image.fcgi?user_id=${a}&timestamp=555`, undefined, {
+      contentType: 'application/octet-stream',
+      raw: photo(1),
+    });
+    expect(res.body.success).toBe(true);
+    expect((await h.get(`/user_get_image.fcgi?user_id=${a}`)).status).toBe(404);
+    expect((await h.get('/user_list_images.fcgi')).body).toEqual({ user_ids: [] });
+    expect((await h.get('/face_template_count_distinct.fcgi')).body).toEqual({ count: 1 });
+    const user = (await h.post('/load_objects.fcgi', { object: 'users', where: { users: { id: a } } })).body.users[0];
+    expect(user.image_timestamp).toBe('555');
+    const template = (await h.binary('/face_template_extract.fcgi', photo(1))).body.face_template;
+    expect((await h.post('/face_template_match.fcgi', { face_template: template })).body.match).toBe(true);
+  });
+});
+
+describe('user_set_image import=1', () => {
+  it('skips the grayscale and multiple-faces checks only', async () => {
+    const a = await h.createUser('A');
+    const set = (extra: string): ReturnType<DeviceHarness['call']> =>
+      h.call('POST', `/user_set_image.fcgi?user_id=${a}&timestamp=1${extra}`, undefined, {
+        contentType: 'application/octet-stream',
+        raw: photo(1),
+      });
+    await h.panel('POST', '/api/face/force-error', { code: 12 });
+    expect((await set('')).body.errors).toEqual([{ code: 12, message: 'Multiple faces in image' }]);
+    expect((await set('&import=1')).body.success).toBe(true);
+    await h.panel('POST', '/api/face/force-error', { code: 11 });
+    expect((await set('&import=1')).body.success).toBe(true);
+    await h.panel('POST', '/api/face/force-error', { code: 4 });
+    expect((await set('&import=1')).body.errors[0].code).toBe(4);
+  });
+});
+
+describe('request size and id list limits', () => {
+  it('an octet-stream body above 2 MB is refused by the parser (413); exactly 2 MB gets the documented error', async () => {
+    const id = await h.createUser();
+    const send = (size: number): ReturnType<DeviceHarness['call']> =>
+      h.call('POST', `/user_set_image.fcgi?user_id=${id}&timestamp=1`, undefined, {
+        contentType: 'application/octet-stream',
+        raw: Buffer.alloc(size, 1),
+      });
+    expect((await send(2 * 1024 * 1024 + 1)).status).toBe(413);
+    const exact = await send(2 * 1024 * 1024);
+    expect(exact.status).toBe(200);
+    expect(exact.body.errors[0].code).toBe(1);
+    expect((await h.binary('/user_test_image.fcgi', Buffer.alloc(2 * 1024 * 1024 + 1, 1))).status).toBe(413);
+    expect((await h.binary('/face_template_extract.fcgi', Buffer.alloc(2 * 1024 * 1024 + 1, 1))).status).toBe(413);
+  });
+
+  it('the unauthenticated camera snapshot upload is capped at 2 MB of image', async () => {
+    const big = await h.call('POST', '/api/camera/snapshot', undefined, {
+      session: false,
+      contentType: 'application/octet-stream',
+      raw: Buffer.alloc(2 * 1024 * 1024 + 1, 1),
+    });
+    expect(big.status).toBe(413);
+  });
+
+  it.each([['/user_destroy_image.fcgi'], ['/face_template_destroy.fcgi']])(
+    '%s validates user_ids: positive integers, at most 1000',
+    async (path) => {
+      expect((await h.post(path, { user_ids: [1, 2] })).status).toBe(200);
+      for (const bad of [
+        ['1', '2'],
+        [1.5],
+        [0],
+        [-3],
+        [null],
+        'nope',
+        Array.from({ length: 1001 }, (_, i) => i + 1),
+      ]) {
+        const res = await h.post(path, { user_ids: bad });
+        expect(res.status, JSON.stringify(bad).slice(0, 40)).toBe(400);
+      }
+      const last = await h.post(path, { user_ids: Array.from({ length: 1000 }, (_, i) => i + 1) });
+      expect(last.status).toBe(200);
+    },
+  );
+});
+
+describe('matching a batch loads the stored templates once', () => {
+  it('user_set_image_list with match, face_template_enroll with match', async () => {
+    const ids = [await h.createUser('A'), await h.createUser('B'), await h.createUser('C')];
+    const all = vi.spyOn(h.app.container.faceTemplates, 'all');
+    const res = await h.post('/user_set_image_list.fcgi', {
+      match: true,
+      user_images: ids.map((id, i) => ({ user_id: id, timestamp: 1, image: b64(photo(10 + i)) })),
+    });
+    expect(res.body.results.map((r: { success: boolean }) => r.success)).toEqual([true, true, true]);
+    expect(all).toHaveBeenCalledTimes(1);
+
+    all.mockClear();
+    const templates: string[] = [];
+    for (const n of [20, 21, 22]) {
+      templates.push((await h.binary('/face_template_extract.fcgi', photo(n))).body.face_template);
+    }
+    const enrolled = await h.post('/face_template_enroll.fcgi', {
+      face_templates: ids.map((id, i) => ({ user_id: id, face_template: templates[i] })),
+    });
+    expect(enrolled.body.results.map((r: { success: boolean }) => r.success)).toEqual([true, true, true]);
+    expect(all).toHaveBeenCalledTimes(1);
+  });
+
+  it('a duplicate inside the same batch is caught (the index follows the batch)', async () => {
+    const a = await h.createUser('A');
+    const b = await h.createUser('B');
+    const res = await h.post('/user_set_image_list.fcgi', {
+      match: true,
+      user_images: [
+        { user_id: a, timestamp: 1, image: b64(photo(1)) },
+        { user_id: b, timestamp: 1, image: b64(photo(1)) },
+      ],
+    });
+    expect(res.body.results[1]).toMatchObject({ success: false, errors: [{ code: 3 }], info: { match_user_id: a } });
+  });
+});
+
+describe('face_template_match.match_similarity', () => {
+  it('is always present, as in the docs example, also on the base model', async () => {
+    const a = await h.createUser('A');
+    const template = (await h.binary('/face_template_extract.fcgi', photo(1))).body.face_template;
+    await h.post('/face_template_enroll.fcgi', { face_templates: [{ user_id: a, face_template: template }] });
+    expect((await h.post('/face_template_match.fcgi', { face_template: template })).body).toEqual({
+      match: true,
+      info: { match_user_id: a, match_score: 1000, match_similarity: 5000 },
+    });
   });
 });
 
@@ -487,8 +653,8 @@ describe('the new routes', () => {
     ] as const) {
       expect((await h.call(method, path, {}, { session: false })).status).toBe(401);
     }
-    expect((await h.post('/user_list_images.fcgi')).status).toBe(405);
     expect((await h.post('/face_template_count_distinct.fcgi')).status).toBe(405);
+    expect((await h.call('PUT', '/user_list_images.fcgi', {})).status).toBe(405);
   });
 
   it('never put image bytes in the interception log', async () => {

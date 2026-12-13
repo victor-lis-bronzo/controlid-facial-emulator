@@ -4,7 +4,7 @@
  * NOTE: This module is imported only by `*.test.ts` files. It builds a real
  * Fastify app over an ephemeral (`:memory:`) DB with a non-network PushEngine
  * client and a no-op retry sleep, so integration tests never trigger the real
- * 10 s timeout or the 4×5 s retry sleeps.
+ * push timeout or the 4×5 s retry sleeps.
  */
 import type { FastifyInstance } from 'fastify';
 import { createDb, type DrizzleDb } from '../db/connection.js';
