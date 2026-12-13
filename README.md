@@ -253,6 +253,10 @@ Set `push_server.push_remote_address` (and `push_request_period`, in seconds) an
 `GET /push` on it, runs the returned command (or `transactions` batch) against its own `.fcgi`
 routes and answers on `POST /result`. `POST /api/push/poll` asks immediately.
 
+These targets can also be set on the WebGUI's **Configurações** screen. Under Docker Compose a
+server running on your computer is `host.docker.internal:<port>` (it must listen on all
+interfaces, not only on `127.0.0.1`).
+
 ### Presenting a credential
 
 The device decides from users, groups, access rules, portals, time zones and holidays (or asks the

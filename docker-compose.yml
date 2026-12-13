@@ -14,6 +14,9 @@ services:
     environment:
       EMULATOR_STATE_MODE: persistent
       EMULATOR_DB_PATH: /data/emulator.sqlite
+    extra_hosts:
+      # Lets the emulator reach a server running on this computer (push, monitor, online).
+      - "host.docker.internal:host-gateway"
     volumes:
       - emulator-data:/data
     restart: unless-stopped

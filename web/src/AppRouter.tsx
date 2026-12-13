@@ -6,6 +6,8 @@ import { GroupsPage } from './pages/GroupsPage.tsx';
 import { TimeZonesPage } from './pages/TimeZonesPage.tsx';
 import { PortalsPage } from './pages/PortalsPage.tsx';
 import { AccessRulesPage } from './pages/AccessRulesPage.tsx';
+import { AccessLogsPage } from './pages/AccessLogsPage.tsx';
+import { SettingsPage } from './pages/SettingsPage.tsx';
 import { DebugConsolePage } from './pages/DebugConsolePage.tsx';
 import { ProtectedRoute } from './components/ProtectedRoute.tsx';
 import { WebGuiLayout } from './components/WebGuiLayout.tsx';
@@ -76,6 +78,26 @@ export function AppRouter() {
           <ProtectedRoute>
             <WebGuiLayout>
               <AccessRulesPage />
+            </WebGuiLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/access-logs"
+        element={
+          <ProtectedRoute>
+            <WebGuiLayout>
+              <AccessLogsPage />
+            </WebGuiLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/settings"
+        element={
+          <ProtectedRoute>
+            <WebGuiLayout>
+              <SettingsPage />
             </WebGuiLayout>
           </ProtectedRoute>
         }

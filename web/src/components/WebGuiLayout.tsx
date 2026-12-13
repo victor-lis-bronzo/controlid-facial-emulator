@@ -19,8 +19,8 @@ const NAV_MODULES: NavModule[] = [
   { name: 'Horários', path: '/admin/time-zones', enabled: true },
   { name: 'Portais', path: '/admin/portals', enabled: true },
   { name: 'Regras de Acesso', path: '/admin/access-rules', enabled: true },
-  { name: 'Logs de Acesso', enabled: false },
-  { name: 'Configurações', enabled: false },
+  { name: 'Logs de Acesso', path: '/admin/access-logs', enabled: true },
+  { name: 'Configurações', path: '/admin/settings', enabled: true },
 ];
 
 export function WebGuiLayout({ children }: WebGuiLayoutProps) {

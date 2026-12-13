@@ -29,7 +29,7 @@ describe('WebGuiLayout (Issue #23)', () => {
     expect(screen.getByTestId('child-content')).toHaveTextContent('Conteúdo da Tela');
   });
 
-  it('renders navigation sidebar with active link on Usuários and placeholders for future modules', () => {
+  it('renders navigation sidebar with active link on Usuários and a link per module', () => {
     render(
       <AuthProvider>
         <MemoryRouter initialEntries={['/admin/users']}>
@@ -65,11 +65,9 @@ describe('WebGuiLayout (Issue #23)', () => {
     expect(accessRulesLink).toBeInTheDocument();
     expect(accessRulesLink).toHaveAttribute('href', '/admin/access-rules');
 
-    expect(screen.getByText('Logs de Acesso')).toBeInTheDocument();
-    expect(screen.getByText('Configurações')).toBeInTheDocument();
-
-    const comingSoonBadges = screen.getAllByText('Em breve');
-    expect(comingSoonBadges.length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole('link', { name: /logs de acesso/i })).toHaveAttribute('href', '/admin/access-logs');
+    expect(screen.getByRole('link', { name: /configurações/i })).toHaveAttribute('href', '/admin/settings');
+    expect(screen.queryByText('Em breve')).not.toBeInTheDocument();
   });
 
   it('triggers logout when Sair button is clicked', async () => {
