@@ -122,5 +122,8 @@ Implemented as Phase 5 (#128-#130): online mode (the `new_*` identification even
 `new_user_enrolled`, `face_template_create`, result handling, contingency), Push mode
 (`GET /push`, `POST /result`, `transactions`) and `change_idcloud_code`.
 
+Implemented as Phase 6 (#131-#136): the local access decision (credentials, access rules, time
+zones and holidays, contingency cards, antipassback, two-person rule, duress).
+
 Still documented but not implemented (Route Gaps): network settings and the push-delivery
 variant of the exports.

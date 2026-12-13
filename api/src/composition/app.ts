@@ -221,6 +221,7 @@ export async function buildApp(
     container.enrollment.dispose();
     container.online.dispose();
     container.pushClient.dispose();
+    container.accessControl.dispose();
   });
 
   // --- Global plugins ---

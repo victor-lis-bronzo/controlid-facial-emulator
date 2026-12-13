@@ -81,7 +81,7 @@ export function AppRouter() {
         }
       />
       <Route
-        path="/debug"
+        path="/admin/debug"
         element={
           <ProtectedRoute>
             <DebugConsolePage />

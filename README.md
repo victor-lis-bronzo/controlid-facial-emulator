@@ -253,6 +253,18 @@ Set `push_server.push_remote_address` (and `push_request_period`, in seconds) an
 `GET /push` on it, runs the returned command (or `transactions` batch) against its own `.fcgi`
 routes and answers on `POST /result`. `POST /api/push/poll` asks immediately.
 
+### Presenting a credential
+
+The device decides from users, groups, access rules, portals, time zones and holidays (or asks the
+server, in online mode). The Debug Console shows which rules matched.
+
+```bash
+curl -X POST localhost:8080/api/simulate/identify -H 'content-type: application/json' -d '{"type":"card","card_value":123456,"portal_id":1}'
+```
+
+`type` is `card`, `qrcode`, `pin` (needs `identifier.pin_identification_enabled=1`), `user_password`
+(needs it `0`), `face` (`image_base64`, or `user_id` to use that user's photo) or `user`.
+
 ### Configuring the push target
 
 The push destination is the `monitor` block, set via `/set_configuration.fcgi`:
@@ -379,14 +391,14 @@ is called out here so you can distinguish emulated behavior from the reference:
 - **Facial photos are not analyzed.** A user's facial photo is stored, previewed in the panel,
   and served via `user_get_image.fcgi`. Registering one derives a mock face template from it
   (see "Face templates and photo validation"); no real face detection happens.
-- **Access outcomes are simulated, not sensed.** Access-log records and access outcomes are
-  produced by the **Simulate** controls and by stored records — not by physical sensing of a
-  person at a door.
+- **Access outcomes are not sensed.** Credentials are presented through the control panel, not
+  read from a person at a door; the outcome is decided by the engine, by the online server, or
+  forced with the **Simulate** controls.
 - **Admin entities are emulated data structures.** Users, Groups, Time Zones, Access Rules,
   and Portals are persisted data structures intended for **building and integration-testing
   client software**, not a faithful reproduction of the device's internal access-decision
-  engine. An Access Rule composing Groups × Time Zones × Portals is stored and returned as
-  configured; the emulator does not evaluate it to grant or deny live access.
+  engine. Access rules are evaluated when a credential is presented (see "Access decision
+  engine" below).
 - **Control-iD concept mapping.** Where an admin concept corresponds to a Control-iD object
   concept in the [official API](https://www.controlid.com.br/docs/access-api-pt/), the names
   align so you can relate the emulated entity to the reference: Users ↔ `users`, Groups ↔
@@ -637,15 +649,15 @@ is called out here so you can distinguish emulated behavior from the reference:
     on these devices.
 
 - **Online mode (Phase 5).**
-  - The emulator does not identify anyone by itself: in Pro mode the caller says which `user_id`
-    was identified (card / QR / PIN are not looked up locally yet).
+  - `/api/online/identify` in Pro mode takes the identified `user_id` from the caller;
+    `/api/simulate/identify` looks the credential up first.
   - `identifier_id` defaults to `win0` for every credential (override with `identifier`);
     `component_id` is `1`; the face template is the same hash-derived mock as elsewhere.
   - No `new_biometric_image` / `new_biometric_template` (no fingerprint reader), `new_uhf_tag`,
     `new_rex_log` or `face_create`, and the server's `session_is_valid.fcgi` is never called.
   - `duress` in the result is not acted on, and a fetched `user_image` is not stored.
-  - In contingency nothing is sent and no local access decision is made (there is no decision
-    engine yet). `server_default_response_time` is ignored. The heartbeat follows
+  - In contingency nothing is sent; `/api/simulate/identify` then decides locally
+    (`/api/online/identify` only reports the mode). `server_default_response_time` is ignored. The heartbeat follows
     `online_client.alive_interval` (the docs' prose says "every minute").
   - `POST /new_user_identified.fcgi` on the emulator itself (the old echo reply) is kept for
     compatibility with earlier versions; it is not part of the device API.
@@ -654,6 +666,22 @@ is called out here so you can distinguish emulated behavior from the reference:
   - Commands run with a session of their own. Only `.fcgi` endpoints can be called.
   - Idle polls are not written to the interception log, an unreachable server only once.
   - `change_idcloud_code.fcgi` generates a random 8-digit code; nothing connects to iDCloud.
+
+- **Access decision engine (Phase 6).**
+  - No portal is created for you: a rule opens a door only when linked to a portal (the real
+    device ships with one). An area rule applies to portals leading into that area
+    (`area_to_id`).
+  - A granted access runs the portal's `door` / `sec_box` actions, or else opens the relay with
+    the portal's number. Other action scripts are ignored.
+  - Cards have no documented panic marker: pass `panic: true` for a panic card, `duress: true`
+    for a panic finger.
+  - `antipassback_mode` other than `timed` (turnstile modes) is ignored.
+  - `face_id.mask_detection_enabled=1` denies a face without mask (assumed meaning of `1`).
+  - Two-person authentication waits 10 s for the second person (event 5 afterwards); the docs
+    give no timeout.
+  - A holiday that belongs to no `hol*` group is ignored; repeating holidays match month and day.
+  - `multi_factor_authentication`, visitor credential deletion and `log_type` selection are not
+    emulated. The face match is the hash-derived mock; confidence is `match_score × 1.8`.
 
 ---
 

@@ -59,6 +59,7 @@ import { DiagnosticsService } from '../services/diagnostics-service.js';
 import { OnlineClientService } from '../services/online-client-service.js';
 import { PushClientService } from '../services/push-client-service.js';
 import { defaultDeviceHttp, type DeviceHttpFn } from '../services/device-http.js';
+import { AccessControlService } from '../services/access-control-service.js';
 import { MonitorNotifier } from '../services/monitor-notifier.js';
 import { OperationModeService } from '../services/operation-mode-service.js';
 import { CameraService } from '../services/camera-service.js';
@@ -136,6 +137,8 @@ export interface Container {
   readonly online: OnlineClientService;
   /** Push mode: polls a server for commands. */
   readonly pushClient: PushClientService;
+  /** A presented credential: local access decision, or the online server's. */
+  readonly accessControl: AccessControlService;
   /** Mocked camera: calibration and snapshot images. */
   readonly camera: CameraService;
   /** Mocked face recognition: photos, templates, validation. */
@@ -308,6 +311,23 @@ export function buildContainer(
     deviceModel: resolved.deviceModel,
     schedule: overrides.hardwareSchedule ?? defaultSchedule,
   });
+  const accessControl = new AccessControlService({
+    config,
+    store: objectStore,
+    users,
+    timeZones: timeZoneRepository,
+    face,
+    photos,
+    camera,
+    hardware,
+    notifier,
+    operationMode,
+    online,
+    schedule: overrides.hardwareSchedule ?? defaultSchedule,
+    deviceId: resolved.deviceId,
+    deviceModel: resolved.deviceModel,
+    now: clock.now,
+  });
   const system = new SystemService({
     db,
     config,
@@ -319,7 +339,7 @@ export function buildContainer(
     objectStore,
     photos,
     hardware,
-    peripherals: [camera, enrollment, operationMode, online, pushClient],
+    peripherals: [camera, enrollment, operationMode, online, pushClient, accessControl],
     info: {
       deviceId: resolved.deviceId,
       deviceModel: resolved.deviceModel,
@@ -371,6 +391,7 @@ export function buildContainer(
     operationMode,
     online,
     pushClient,
+    accessControl,
     camera,
     face,
     faceTemplates,
