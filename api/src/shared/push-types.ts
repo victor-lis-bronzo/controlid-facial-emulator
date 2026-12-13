@@ -68,6 +68,8 @@ export interface DaoNotification {
   object_changes: DaoObjectChange[];
   /** Synthetic device id (numeric at the envelope level). */
   device_id: number;
+  /** Time the notification was sent, Unix epoch seconds on the Device Clock (numeric). */
+  time: number;
 }
 
 /**

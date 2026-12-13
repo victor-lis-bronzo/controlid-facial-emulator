@@ -36,6 +36,7 @@ describe('dao: object_changes of access_logs, templates, cards and alarm_logs', 
     expect(dao[0]?.body).toEqual({
       object_changes: [{ object: 'cards', type: 'inserted', values: row }],
       device_id: DEVICE_ID,
+      time: NOW_S,
     });
     expect(row).toMatchObject({ value: '1234', user_id: '5' });
   });
@@ -77,7 +78,7 @@ describe('dao: object_changes of access_logs, templates, cards and alarm_logs', 
     expect(changes[1].values).toMatchObject({ id: '1', user_id: '9' });
   });
 
-  it('reports the access log the exact way the docs show it (inserted, all ten fields)', async () => {
+  it('reports the access log the exact way the docs show it (inserted, the fifteen fields integrations validate)', async () => {
     await boot();
     await h.post('/execute_actions.fcgi', { actions: [{ action: 'door', parameters: 'door=1' }] });
     const [dao] = await h.pushesTo('dao');
@@ -96,11 +97,17 @@ describe('dao: object_changes of access_logs, templates, cards and alarm_logs', 
             portal_id: '1',
             identification_rule_id: '0',
             card_value: '0',
+            qrcode_value: '',
+            pin_value: '',
+            confidence: '0',
+            mask: '0',
             log_type_id: '-1',
+            component_id: '0',
           },
         },
       ],
       device_id: DEVICE_ID,
+      time: NOW_S,
     });
   });
 
@@ -375,6 +382,29 @@ describe('access_photo', () => {
     await h.configureMonitor({ enable_photo_upload: 1 });
     await h.post('/remote_user_authorization.fcgi', { event: 7, user_id: 3, user_name: 'X' });
     expect((await h.pushesTo('access_photo'))[0]?.body).toMatchObject({ event: '7', user_id: '3' });
+  });
+});
+
+describe('dao of an access log carries the fields integrations validate (issue #144)', () => {
+  it('sends 15 value fields as strings plus a top-level numeric time', async () => {
+    await boot();
+    const user = await h.createUser();
+    await h.panel('POST', '/api/simulate/authorized', { userId: user });
+    const dao = (await h.pushesTo('dao')).find((p) => p.body.object_changes[0].object === 'access_logs');
+    expect(dao).toBeDefined();
+    expect(typeof dao?.body.time).toBe('number');
+    expect(typeof dao?.body.device_id).toBe('number');
+    const values = dao?.body.object_changes[0].values as Record<string, unknown>;
+    expect(Object.keys(values).sort()).toEqual(
+      [
+        'id', 'time', 'event', 'device_id', 'identifier_id', 'user_id', 'portal_id',
+        'identification_rule_id', 'card_value', 'qrcode_value', 'pin_value', 'confidence',
+        'mask', 'log_type_id', 'component_id',
+      ].sort(),
+    );
+    for (const v of Object.values(values)) {
+      expect(typeof v).toBe('string');
+    }
   });
 });
 

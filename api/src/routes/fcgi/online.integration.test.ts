@@ -29,9 +29,9 @@ class Harness {
   reply: (request: Sent) => { statusCode?: number; body?: unknown } = () => ({});
   private session = '';
 
-  async boot(): Promise<this> {
+  async boot(resolved: typeof TEST_RESOLVED = TEST_RESOLVED): Promise<this> {
     const db = createDb({ mode: 'ephemeral' });
-    this.container = buildContainer(db, TEST_RESOLVED, {
+    this.container = buildContainer(db, resolved, {
       now: () => NOW,
       hardwareSchedule: this.timers.schedule,
       photoStorage: new InMemoryPhotoStorage(),
@@ -316,6 +316,19 @@ describe('Push mode (#130)', () => {
     await expect.poll(() => h.timers.pending()).toEqual([5000]);
     await h.post('/set_configuration.fcgi', { push_server: { push_remote_address: '' } });
     expect(h.timers.pending()).toEqual([]);
+  });
+
+  it('polls again at once after a command ran, unless the period is strict (#146)', async () => {
+    const command = { verb: 'POST', endpoint: 'load_objects', body: { object: 'users' } };
+    for (const [strict, next] of [[false, 0], [true, 5000]] as const) {
+      h = await new Harness().boot({ ...TEST_RESOLVED, pushStrictPeriod: strict });
+      h.reply = (request) => (request.method === 'GET' ? { body: command } : {});
+      await h.post('/set_configuration.fcgi', {
+        push_server: { push_remote_address: 'push.test:9000', push_request_period: '5' },
+      });
+      await h.timers.fireAll();
+      await expect.poll(() => h.timers.pending()).toEqual([next]);
+    }
   });
 
   it('runs a command and reports it with the same uuid', async () => {

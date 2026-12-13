@@ -79,10 +79,11 @@ documented default, so the container runs with zero configuration.
 | `EMULATOR_STATE_MODE`| Selects the state mode (see below)             | `persistent` \| `ephemeral`         | `ephemeral` (a warning is logged if unset/unknown) |
 | `EMULATOR_DB_PATH`   | SQLite file path used in **persistent** mode   | any writable path on a mounted volume | `/data/emulator.sqlite`                          |
 | `EMULATOR_PORT`      | TCP port the server listens on                 | `1`–`65535`                         | `8080`                                           |
-| `EMULATOR_DEVICE_ID` | Synthetic `device_id` used in payloads         | integer                             | a generated synthetic id                         |
+| `EMULATOR_DEVICE_ID` | Synthetic `device_id` used in payloads         | integer                             | a generated synthetic id (kept across restarts in `persistent` mode, new on every start in `ephemeral`) |
 | `EMULATOR_LOGIN`     | Admin username for `/login.fcgi`               | string, ≤ 64 characters             | `admin`                                          |
 | `EMULATOR_PASSWORD`  | Admin password for `/login.fcgi`               | string, ≤ 64 characters             | `admin`                                          |
 | `EMULATOR_DEVICE_MODEL` | Emulated model; selects the configuration catalog, license limits and `device_two_names` | `idface` \| `idface-max` (case and `_`/`-` tolerant) | `idface` (an invalid value aborts startup) |
+| `EMULATOR_PUSH_STRICT_PERIOD` | Push mode: always wait `push_request_period` between polls, also right after a command ran (to reproduce the latency of a real reader) | `1` \| `true` \| `yes` | off (polls again at once after a command) |
 | `EMULATOR_DEVICE_SERIAL` | Serial reported by `system_information.fcgi` and used in the AFD file name | string                | `IDFC`/`IDFM` + the device id padded to 10 digits |
 | `EMULATOR_FIRMWARE_VERSION` | Firmware version reported by `system_information.fcgi` and used by the OEM firmware rules | `major.minor.patch` | `6.24.0` (idface) / `7.14.0` (idface-max) |
 
@@ -409,7 +410,10 @@ is called out here so you can distinguish emulated behavior from the reference:
   `groups`, Portals ↔ `portals`, Access Rules ↔ `access_rules`, and Time Zones ↔
   `time_zones`.
 - **Synthetic `device_id`.** The device identifier used in payloads is a synthetic value
-  (configurable via `EMULATOR_DEVICE_ID`) rather than a hardware serial.
+  (configurable via `EMULATOR_DEVICE_ID`) rather than a hardware serial. Without `EMULATOR_DEVICE_ID`, persistent mode generates it once and reuses it on every restart.
+- **Push polling after a command.** The emulator polls again right after a command ran; set
+  `EMULATOR_PUSH_STRICT_PERIOD=1` to always wait `push_request_period`. Which one a physical
+  reader does is not documented.
 - **Simplified `identifier_id`.** The identifier field on access events is simplified and
   does not reflect a real biometric identifier registry.
 - **Synthetic biometry data.** Face-image and biometry responses return synthetic /
@@ -645,8 +649,10 @@ is called out here so you can distinguish emulated behavior from the reference:
     `discrepancy_offset: 0.0123`); the state is in memory and a reboot only closes the screen.
     The default snapshot is a 1x1 JPEG, `access_photo` is always a JPEG, and the screenshots
     are generated PNGs unless a snapshot was injected for the camera frame.
-  - **Monitor.** `dao` batches the changes of one write and, for `access_logs`, carries only
-    the 10 documented fields. The mode names (`DEFAULT` = 0, `CONTINGENCY` = 1) are mock.
+  - **Monitor.** `dao` batches the changes of one write and carries a numeric `time` at the envelope
+    level (next to `device_id`). For `access_logs` it carries the 10 fields the documentation shows
+    plus `qrcode_value`, `pin_value`, `confidence`, `mask` and `component_id` (all strings, the
+    shape real integrations validate). The mode names (`DEFAULT` = 0, `CONTINGENCY` = 1) are mock.
     `access_event_id` creates an `access_events` row on demand. `monitor.request_timeout` is
     now honored (it was a fixed 10 s). `sip_call` and `usb_drive` have no hardware trigger
     and are fired from the control panel; no UHF, SecBox or turnstile notification exists

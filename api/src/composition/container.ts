@@ -297,6 +297,7 @@ export function buildContainer(
     http: deviceHttp,
     schedule: overrides.hardwareSchedule ?? defaultSchedule,
     deviceId: resolved.deviceId,
+    strictPeriod: resolved.pushStrictPeriod === true,
   });
   const enrollment = new EnrollmentService({
     onFaceTemplate: (userId, template) => {
