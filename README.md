@@ -401,6 +401,12 @@ code 1, `face_template_enroll` error); replacing an existing face never is.
 
 ## Documented divergences
 
+- **Face-recognition tuning keys live in `face_id`.** The docs name `match_score_threshold` (default `700`),
+  `match_similarity_threshold` (default `3.5`) and `face_enroll_mode` (`1` = strict: grayscale images are rejected with
+  error 11, unless `import=1`) but not their module; the emulator keeps them in `face_id`. The multiple-faces check (error 12)
+  and every other quality error can only be provoked through the control panel (`/api/face/*`), there is no real image
+  analysis. `custom_thresholds.threshold` (the access-log `confidence` scale, 0..1800) is compared with `1.8 x match_score`.
+
 The emulator intentionally simplifies some hardware behavior. Wherever it diverges from the
 [official documentation](https://www.controlid.com.br/docs/access-api-pt/), the difference
 is called out here so you can distinguish emulated behavior from the reference:

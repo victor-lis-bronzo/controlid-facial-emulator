@@ -376,12 +376,17 @@ const FACE_ID: ParamSpec[] = [
   // 11.6 / distance_cm, for the documented 30-200 cm range.
   faceId.num('min_detect_bounds_width', 0.2, { min: 11.6 / 200, max: 11.6 / 30 }),
   faceId.flag('qrcode_legacy_mode_enabled', 0),
+  // Not documented under a module name (README, "Documented divergences"): the emulator keeps
+  // the documented thresholds, the enrolment mode (1 = strict) and the dynamic QR (TOTP) here.
+  faceId.int('match_score_threshold', 700, { doc: true, min: 0, max: 1000 }),
+  faceId.num('match_similarity_threshold', 3.5, { doc: true, min: 0 }),
+  faceId.int('face_enroll_mode', 0, { oneOf: [0, 1] }),
 ];
 
 const cameraOverlay = mod('camera_overlay');
 const CAMERA_OVERLAY: ParamSpec[] = [
   cameraOverlay.num('zoom', 1.5, { doc: true, min: 1.0, max: 3.25 }),
-  cameraOverlay.num('vertical_crop', 0, { min: -0.36, max: 0.36 }),
+  cameraOverlay.num('vertical_crop', -0.06, { doc: true, min: -0.36, max: 0.36 }),
 ];
 
 const ledWhite = mod('led_white');

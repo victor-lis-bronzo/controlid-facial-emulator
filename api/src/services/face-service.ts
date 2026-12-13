@@ -32,7 +32,7 @@ import {
   matchSimilarity,
   type FaceScores,
 } from './face-template.js';
-import { readImageInfo } from './image-utils.js';
+import { isGrayscale, readImageInfo } from './image-utils.js';
 
 /** Photos must be smaller than 2 MB (docs: `user_set_image`). */
 export const MAX_FACE_IMAGE_BYTES = 2 * 1024 * 1024;
@@ -60,6 +60,35 @@ export interface FaceAnalysis {
   errors?: FaceError[];
   info?: MatchInfo;
   face_template?: string;
+}
+
+/** Threshold and per-user stricter thresholds of the 1:N match. */
+interface MatchSettings {
+  threshold: number;
+  perUser: Map<number, number>;
+}
+
+/**
+ * The documented quality limits (docs: "Códigos de erro"): offsets within 1000, width 60..800,
+ * pose quality at most 400, sharpness at least 450. Returns the error code or `null`.
+ */
+export function qualityErrorOf(scores: FaceScores): number | null {
+  if (Math.abs(scores.horizontal_center_offset) > 1000 || Math.abs(scores.vertical_center_offset) > 1000) {
+    return 4;
+  }
+  if (scores.bounds_width < 60) {
+    return 5;
+  }
+  if (scores.bounds_width > 800) {
+    return 6;
+  }
+  if (scores.center_pose_quality > 400) {
+    return 7;
+  }
+  if (scores.sharpness_quality < 450) {
+    return 8;
+  }
+  return null;
 }
 
 /** Documented error codes the analysis can produce, with their message. */
@@ -186,6 +215,28 @@ export class FaceService {
 
   // --- analysis ---------------------------------------------------------------
 
+  /**
+   * The match settings: `face_id.match_score_threshold` and the per-user stricter thresholds of
+   * `custom_thresholds` (docs: for look-alike faces; their scale is the access-log `confidence`,
+   * 0..1800, mocked here as 1.8 x match_score).
+   */
+  private async matchSettings(): Promise<MatchSettings> {
+    const face = await this.deps.config.get('face_id', ['match_score_threshold']);
+    const configured = Number(face.match_score_threshold);
+    const rows = await this.deps.store.load('custom_thresholds');
+    const perUser = new Map<number, number>();
+    for (const row of rows) {
+      perUser.set(Number(row.user_id), Math.max(perUser.get(Number(row.user_id)) ?? 0, Number(row.threshold)));
+    }
+    return { threshold: Number.isFinite(configured) ? configured : MATCH_SCORE_THRESHOLD, perUser };
+  }
+
+  /** Whether a grayscale image is rejected (error 11): `face_id.face_enroll_mode` = 1 (strict). */
+  private async strictEnroll(): Promise<boolean> {
+    const value = (await this.deps.config.get('face_id', ['face_enroll_mode'])).face_enroll_mode;
+    return value === 1 || value === '1';
+  }
+
   private async returnsTemplate(): Promise<boolean> {
     const value = (await this.deps.config.get('enroller', ['return_face_template'])).return_face_template;
     return value === 1 || value === '1';
@@ -197,8 +248,10 @@ export class FaceService {
   }
 
   /** 1:N recognition of the face in `image`: the best stored template above the threshold. */
-  recognize(image: Buffer): { userId: number; score: number } | null {
-    const found = this.findMatch(deriveFaceTemplate(image), this.loadIndex());
+  async recognize(image: Buffer): Promise<{ userId: number; score: number } | null> {
+    const found = this.findMatch(deriveFaceTemplate(image), this.loadIndex(), {
+      settings: await this.matchSettings(),
+    });
     return found === null ? null : { userId: found.match_user_id, score: found.match_score };
   }
 
@@ -206,8 +259,14 @@ export class FaceService {
   private findMatch(
     template: Buffer,
     index: TemplateIndex,
-    options: { exceptUser?: number; onlyUser?: number; alwaysSimilarity?: boolean } = {},
+    options: {
+      exceptUser?: number;
+      onlyUser?: number;
+      alwaysSimilarity?: boolean;
+      settings?: MatchSettings;
+    } = {},
   ): MatchInfo | null {
+    const threshold = options.settings?.threshold ?? MATCH_SCORE_THRESHOLD;
     let best: { userId: number; score: number } | null = null;
     for (const [userId, stored] of index) {
       if (userId === options.exceptUser) {
@@ -217,7 +276,11 @@ export class FaceService {
         continue;
       }
       const score = matchScore(template, stored);
-      if (score >= MATCH_SCORE_THRESHOLD && (best === null || score > best.score)) {
+      const stricter = options.settings?.perUser.get(userId);
+      if (stricter !== undefined && Math.round(score * 1.8) < stricter) {
+        continue;
+      }
+      if (score >= threshold && (best === null || score > best.score)) {
         best = { userId, score };
       }
     }
@@ -287,10 +350,20 @@ export class FaceService {
       return { success: false, scores: { ...scores, ...FORCED_SCORES[forced] }, errors: [fail(forced)] };
     }
 
+    // Strict enrolment (`face_enroll_mode` = 1) also rejects grayscale images (not with `import=1`).
+    if (options.importMode !== true && isGrayscale(bytes) && (await this.strictEnroll())) {
+      return { success: false, scores, errors: [fail(11)] };
+    }
+    const qualityError = options.bypassQualityScore === true ? null : qualityErrorOf(scores);
+    if (qualityError !== null) {
+      return { success: false, scores, errors: [fail(qualityError)] };
+    }
+
     const template = deriveFaceTemplate(bytes);
     if (options.match === true) {
       const found = this.findMatch(template, options.index ?? this.loadIndex(), {
         exceptUser: options.exceptUser,
+        settings: await this.matchSettings(),
       });
       if (found !== null) {
         return { success: false, scores, errors: [fail(3)], info: found };
@@ -520,7 +593,10 @@ export class FaceService {
       } else if (this.isFull(userId)) {
         reject(fail(1, 'Face limit reached for this licence'));
       } else {
-        const found = index !== undefined ? this.findMatch(template, index, { exceptUser: userId }) : null;
+        const found =
+          index !== undefined ?
+            this.findMatch(template, index, { exceptUser: userId, settings: await this.matchSettings() })
+          : null;
         if (found !== null) {
           reject(fail(3), found);
         } else {
@@ -578,7 +654,7 @@ export class FaceService {
   }
 
   /** `face_template_match.fcgi`. */
-  match(input: Record<string, unknown>): { match: boolean; info?: MatchInfo } {
+  async match(input: Record<string, unknown>): Promise<{ match: boolean; info?: MatchInfo }> {
     const template = decodeFaceTemplate(input.face_template);
     if (template === null) {
       throw new ValidationError(
@@ -593,6 +669,7 @@ export class FaceService {
     // The docs' example always carries match_similarity, whatever the model.
     const found = this.findMatch(template, this.loadIndex(), {
       alwaysSimilarity: true,
+      settings: await this.matchSettings(),
       ...(typeof userId === 'number' && userId !== 0 ? { onlyUser: userId } : {}),
     });
     return found === null ? { match: false } : { match: true, info: found };

@@ -22,6 +22,32 @@ function isSof(marker: number): boolean {
 }
 
 /** Format and size of a JPEG / PNG, or `null` when the bytes are neither (or truncated). */
+/**
+ * Whether the image has a single colour channel (PNG colour type 0/4, JPEG with one component).
+ * Anything unreadable is not grayscale.
+ */
+export function isGrayscale(bytes: Buffer): boolean {
+  if (bytes.length >= 26 && bytes.subarray(0, 8).equals(PNG_SIGNATURE)) {
+    const colourType = bytes[25];
+    return colourType === 0 || colourType === 4;
+  }
+  if (bytes.length >= 4 && bytes[0] === 0xff && bytes[1] === 0xd8) {
+    let offset = 2;
+    while (offset + 4 <= bytes.length && bytes[offset] === 0xff) {
+      const marker = bytes[offset + 1] as number;
+      if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+        offset += 2;
+        continue;
+      }
+      if (isSof(marker)) {
+        return offset + 9 < bytes.length && bytes[offset + 9] === 1;
+      }
+      offset += 2 + bytes.readUInt16BE(offset + 2);
+    }
+  }
+  return false;
+}
+
 export function readImageInfo(bytes: Buffer): ImageInfo | null {
   if (bytes.length >= 24 && bytes.subarray(0, 8).equals(PNG_SIGNATURE)) {
     if (bytes.toString('ascii', 12, 16) !== 'IHDR') {

@@ -195,7 +195,7 @@ export class AccessControlService {
       case 'user':
         return { type, userId: integer(input, 'user_id') };
       case 'face': {
-        const found = this.deps.face.recognize(await this.faceImage(input));
+        const found = await this.deps.face.recognize(await this.faceImage(input));
         return {
           type,
           userId: found?.userId ?? null,
