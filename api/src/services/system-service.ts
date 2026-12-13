@@ -56,6 +56,8 @@ export interface SystemServiceDeps {
   objectStore: ObjectStore;
   photos: PhotoStorage;
   info: SystemInfoSource;
+  /** Face capacity tiers (`biometrics`); absent = the model's fixed Lite figures. */
+  capacity?: { maxFaces(): number; maxPossibleFaces(): number };
   /** The mocked hardware: a reboot drops its relay timers, a factory reset clears it. */
   hardware?: { onReboot(): void; reset(): void };
   /** Other mocked parts of the device (camera, enrollment, operation mode) that a reboot / reset touches. */
@@ -168,7 +170,10 @@ export class SystemService {
         ram: { free: 268_435_456, total: 536_870_912 },
       },
       license: { users: model.users, device: 1, type: 0 },
-      biometrics: { max_num_records: model.faces, max_possible_num_records: model.faces },
+      biometrics: {
+        max_num_records: this.deps.capacity?.maxFaces() ?? model.faces,
+        max_possible_num_records: this.deps.capacity?.maxPossibleFaces() ?? model.faces,
+      },
       network: {
         mac: `00:14:2D:${idHex.slice(0, 2)}:${idHex.slice(2, 4)}:${idHex.slice(4, 6)}`.toUpperCase(),
         ip: DEVICE_ADDRESS.ip,

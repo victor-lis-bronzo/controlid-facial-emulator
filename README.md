@@ -387,6 +387,18 @@ directory. The data directory is resolved as follows:
 
 ---
 
+## Face capacity tiers (licences)
+
+`system_information.fcgi` reports `biometrics.max_num_records` for the active tier and
+`max_possible_num_records` for the best upgrade the model/firmware offers. iDFace starts on
+**Lite (3,000 faces, no SIP)**; Pro tiers are 10k, 15k and 30k (15k/30k need the 10k licence).
+iDFace Max starts on **Lite (10,000 faces, SIP included)**; Pro tiers are 20k (V7 only), 50k and
+100k (V7/V8; the enrolment photo is not kept). Endpoints: `upgrade_{ten,fifteen,thirty,twenty,fifty,hundred}_thousand_face_templates.fcgi`
+(`{"password": "..."}`, any non-empty password is accepted) and `set_pro_operation_mode_and_reboot.fcgi`
+(`{"pro_operation_mode": "15k"}`, only licensed tiers). Every change wipes the data and reboots
+(sessions end), as on the device. A new face past the limit is rejected (`user_set_image` error
+code 1, `face_template_enroll` error); replacing an existing face never is.
+
 ## Documented divergences
 
 The emulator intentionally simplifies some hardware behavior. Wherever it diverges from the

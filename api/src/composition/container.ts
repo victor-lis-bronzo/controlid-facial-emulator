@@ -18,6 +18,7 @@
  * See design.md → "Architecture (composition root)", "Container wiring", and the
  * component interfaces for the admin services/repositories.
  */
+import { CapacityService } from '../services/capacity-service.js';
 import type { FirmwareLine } from '../shared/firmware-line.js';
 import type { DrizzleDb } from '../db/connection.js';
 import type { ResolvedConfig } from './bootstrap.js';
@@ -107,6 +108,8 @@ export interface BuildContainerOverrides {
 export interface Container {
   /** Firmware line (V6/V7/V8): gates the endpoints and fields that exist on some lines only. */
   readonly firmwareLine: FirmwareLine;
+  /** Face capacity tiers (Lite/Pro licences). */
+  readonly capacity: CapacityService;
   readonly config: ConfigService;
   /** Device-level key/value state (credentials, clock offset, OEM, ...). */
   readonly deviceState: DeviceStateRepository;
@@ -276,6 +279,14 @@ export function buildContainer(
     deviceModel: resolved.deviceModel,
     schedule: overrides.hardwareSchedule,
   });
+  // `system` is built below; licensing only calls it later, when a request arrives.
+  const capacity: CapacityService = new CapacityService({
+    state: deviceState,
+    deviceModel: resolved.deviceModel,
+    firmwareLine: resolved.firmwareLine,
+    // Licensing wipes the data and reboots, like a factory reset that keeps the configuration.
+    wipeAndReboot: (): Promise<void> => system.factoryReset({ keep_all_config: true }),
+  });
   const face = new FaceService({
     users,
     userAdmin,
@@ -284,6 +295,7 @@ export function buildContainer(
     config,
     deviceModel: resolved.deviceModel,
     firmwareLine: resolved.firmwareLine,
+    capacity,
     now: clock.now,
   });
   const operationMode = new OperationModeService({ notifier, config, now: clock.now });
@@ -353,7 +365,7 @@ export function buildContainer(
     deviceModel: resolved.deviceModel,
     now: clock.now,
   });
-  const system = new SystemService({
+  const system: SystemService = new SystemService({
     db,
     config,
     sessions,
@@ -365,6 +377,7 @@ export function buildContainer(
     photos,
     hardware,
     peripherals: [camera, enrollment, operationMode, online, pushClient, accessControl],
+    capacity,
     info: {
       deviceId: resolved.deviceId,
       deviceModel: resolved.deviceModel,
@@ -396,6 +409,7 @@ export function buildContainer(
 
   return {
     firmwareLine: resolved.firmwareLine,
+    capacity,
     config,
     deviceState,
     clock,

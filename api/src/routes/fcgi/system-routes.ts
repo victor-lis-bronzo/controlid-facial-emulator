@@ -10,6 +10,7 @@
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerHookHandler } from 'fastify';
 import type { Container } from '../../composition/container.js';
+import { UPGRADE_ENDPOINTS } from '../../services/capacity-service.js';
 import { RedirectUpstreamError } from '../../services/redirect-service.js';
 import { HttpError } from '../errors.js';
 
@@ -44,6 +45,25 @@ export function registerSystemRoutes(
     { preHandler: requireSession },
     async (_request: FastifyRequest, reply: FastifyReply) => {
       await system.reboot();
+      json(reply);
+      return {};
+    },
+  );
+
+  // Face capacity licences (iDFace: 10k/15k/30k; iDFace Max: 20k/50k/100k).
+  for (const [endpoint, tier] of Object.entries(UPGRADE_ENDPOINTS)) {
+    app.post(`/${endpoint}.fcgi`, { preHandler: requireSession }, async (request, reply) => {
+      await container.capacity.upgrade(tier, bodyOf(request));
+      json(reply);
+      return {};
+    });
+  }
+
+  app.post(
+    '/set_pro_operation_mode_and_reboot.fcgi',
+    { preHandler: requireSession },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      await container.capacity.setMode(bodyOf(request));
       json(reply);
       return {};
     },

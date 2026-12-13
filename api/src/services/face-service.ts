@@ -113,6 +113,8 @@ export interface FaceServiceDeps {
   deviceModel: DeviceModel;
   /** Firmware line: V6 reports no `match_similarity`. */
   firmwareLine: FirmwareLine;
+  /** Face capacity tier: the limit of enrolled faces and whether photos are kept. */
+  capacity?: { maxFaces(): number; keepsPhoto(): boolean };
   /** Device clock, epoch ms. */
   now: () => number;
 }
@@ -321,6 +323,16 @@ export class FaceService {
     return (await this.deps.users.existingIds([userId])).has(userId) ? null : fail(1, 'User does not exist');
   }
 
+  /** Whether enrolling a face for `userId` would exceed the licence (replacing an existing face never does). */
+  private isFull(userId: number): boolean {
+    const max = this.deps.capacity?.maxFaces();
+    return (
+      max !== undefined &&
+      this.deps.templates.get(userId) === null &&
+      this.deps.templates.countDistinct() >= max
+    );
+  }
+
   /** `user_set_image.fcgi` (and one entry of `user_set_image_list.fcgi`). */
   async setImage(
     userId: number,
@@ -338,6 +350,9 @@ export class FaceService {
       exceptUser: userId,
       index: options.index,
     });
+    if (analysis.success && this.isFull(userId)) {
+      return { user_id: userId, success: false, errors: [fail(1, 'Face limit reached for this licence')] };
+    }
     if (analysis.success && analysis.mime !== undefined) {
       await this.storePhoto(userId, bytes, analysis.mime, options.timestamp);
       if (analysis.template !== undefined) {
@@ -358,7 +373,8 @@ export class FaceService {
     timestamp?: number,
   ): Promise<void> {
     const keep = (await this.deps.config.get('general', ['keep_user_image'])).keep_user_image;
-    await this.deps.userAdmin.setPhoto(userId, bytes, mime, timestamp, !(keep === 0 || keep === '0'));
+    const keepImage = !(keep === 0 || keep === '0') && (this.deps.capacity?.keepsPhoto() ?? true);
+    await this.deps.userAdmin.setPhoto(userId, bytes, mime, timestamp, keepImage);
   }
 
   /** `user_set_image_list.fcgi`: one result per entry, in order. */
@@ -501,6 +517,8 @@ export class FaceService {
         (typeof entry.timestamp !== 'number' || !Number.isInteger(entry.timestamp))
       ) {
         reject(fail(1, "Failed: Invalid member 'timestamp' (int expected)"));
+      } else if (this.isFull(userId)) {
+        reject(fail(1, 'Face limit reached for this licence'));
       } else {
         const found = index !== undefined ? this.findMatch(template, index, { exceptUser: userId }) : null;
         if (found !== null) {
