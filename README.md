@@ -401,6 +401,14 @@ iDFace Max starts on **Lite (10,000 faces, SIP included)**; Pro tiers are 20k (V
 (sessions end), as on the device. A new face past the limit is rejected (`user_set_image` error
 code 1, `face_template_enroll` error); replacing an existing face never is.
 
+## Conformance tests
+
+`api/src/conformance/official-samples.test.ts` runs the emulator over **real HTTP** against faithful
+re-implementations of the official Control iD sample servers (*Servidor Online*, *Exemplo API Monitor*,
+*Exemplo API Modo Push*; routes, content types and answers as documented) and asserts what an integrator
+server really receives (paths, content types, fields, `uuid` pairing of `/push` and `/result`, `transactions`
+batches). They run with `npm test`.
+
 ## Documented divergences
 
 - **Face-recognition tuning keys live in `face_id`.** The docs name `match_score_threshold` (default `700`),
