@@ -86,3 +86,19 @@ _Avoid_: Relay state (o relé é só uma das fontes)
 **Alarm cause**:
 Código `cause` (1–12 na linha iDFace) que `alarm_status.fcgi` e `alarm_logs` informam para a ativação do alarme: zonas 1–5, porta aberta (6), arrombamento (7), dedo de pânico (8), violação (9), cartão de pânico (10), senha de pânico (11), PIN de pânico (12).
 _Avoid_: Alarm type, Alarm reason
+
+**Monitor notification**:
+Push que o dispositivo envia ao servidor configurado em `monitor.*` (`dao`, `door`, `access_photo`, `operation_mode`, `usb_drive`, `sip_call`, `user_image`, `face_template`, `card`, `pin`, `password`). Todas passam por um único módulo (`MonitorNotifier`) sobre o Push Engine, sem bloquear a requisição que as causou, e aparecem no Interception Log.
+_Avoid_: Webhook (fora do contexto do Push Engine), Event
+
+**Face template (mock)**:
+Blob de 1024 bytes derivado deterministicamente do hash da imagem; não vem de reconhecimento facial real. Identidade e comparação (`match_score`) dependem só dos bytes da imagem.
+_Avoid_: Biometria real, Embedding
+
+**Enrollment**:
+Cadastro remoto de face, cartão, PIN ou senha iniciado por `remote_enroll`; a captura que uma pessoa faria no equipamento é injetada pelo painel de controle (`/api/enrollment/complete`).
+_Avoid_: Cadastro automático
+
+**Camera**:
+Câmera mockada do dispositivo: calibração sobre o Device Clock, último snapshot (JPEG de fábrica ou imagem injetada) e capturas de tela.
+_Avoid_: Stream, Vídeo

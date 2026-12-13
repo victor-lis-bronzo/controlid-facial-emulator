@@ -71,7 +71,7 @@ The emulator provides high-fidelity API endpoints matching the Control-iD specif
 
 ### 4. Push/Webhook Engine
 Outbound webhooks (Monitor mechanism) are dispatched to a configured push target. The `PushEngine` reads the target from the `monitor` configuration module, appends the endpoint, and POSTs the JSON payload.
-- Requests have a 10s timeout limit.
+- Requests use the `monitor.request_timeout` limit (5s default).
 - If a request fails, it retries up to 3 times (4 attempts total) with a 5s interval.
 - Emitted events include Authorized access (`event=7`), Denied access (`event=6`), and Keep-alive (`device_is_alive`).
 
@@ -86,9 +86,18 @@ Outbound webhooks (Monitor mechanism) are dispatched to a configured push target
 - `api/src/services/device-hardware.ts`, `api/src/services/hid-reader.ts`, `api/src/services/diagnostics-service.ts`
 - `api/src/routes/fcgi/hardware-routes.ts`, `api/src/routes/control-panel/hardware-control-routes.ts`
 
+### 4c. Faces, Enrollment, Camera and Monitor notifications
+- `MonitorNotifier` is the single seam over `PushEngine` for every Monitor notification (`dao`, `door`, `access_photo`, `operation_mode`, `usb_drive`, `sip_call`, enrollment results). Fire and forget; errors are swallowed. `ObjectStore` reports row changes of `access_logs`, `templates`, `cards` and `alarm_logs` to it.
+- `FaceService` mocks face and fingerprint templates (hash-derived, `face_templates` table) and validates photos by header; `EnrollmentService` is the remote enrollment state machine (capture injected through `/api/enrollment/complete`); `CameraService` holds the calibration and snapshot; `OperationModeService` owns the operation mode.
+- On reboot and factory reset `SystemService` resets these peripherals.
+
+**Sources:**
+- `api/src/services/monitor-notifier.ts`, `face-service.ts`, `face-template.ts`, `image-utils.ts`, `enrollment-service.ts`, `camera-service.ts`, `operation-mode-service.ts`
+- `api/src/routes/fcgi/face-routes.ts`, `device-routes.ts`, `api/src/routes/control-panel/device-control-routes.ts`
+
 ### 5. Control-Panel API & Interception Logger
 The backend exposes a control-panel API (`/api/identities`, `/api/simulate/*`,
-`/api/interception`, `/api/hardware/*`) to simulate access events (Authorized, Denied, Keep-alive) and inspect
+`/api/interception`, `/api/hardware/*`, `/api/enrollment`, `/api/camera`, `/api/face/*`, `/api/operation-mode`, `/api/sip-call`, `/api/usb-drive`) to simulate access events (Authorized, Denied, Keep-alive) and inspect
 the interception log of inbound requests and outbound webhooks. These endpoints are called
 directly (e.g. via `curl`) today — the WebGUI does not currently expose a UI for them; see
 [WebGUI](../README.md#webgui) in the README.

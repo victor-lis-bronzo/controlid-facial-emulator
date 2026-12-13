@@ -75,6 +75,13 @@ export const templates = sqliteTable('templates', {
   userId: text('user_id').notNull(),
 });
 
+// Mocked face templates (not a documented object): one opaque 1024-byte blob per
+// user, derived from the registered photo (see services/face-template.ts).
+export const faceTemplates = sqliteTable('face_templates', {
+  userId: integer('user_id').primaryKey(),
+  template: text('template').notNull(), // base64
+});
+
 export const cards = sqliteTable('cards', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   value: text('value').notNull().unique(), // docs: unique across the database

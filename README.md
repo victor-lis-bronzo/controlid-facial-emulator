@@ -134,8 +134,13 @@ token (passed as `?session=<token>`); the token TTL is 3600 seconds.
 | `/object_update_field.fcgi` | POST       | Yes  | Update a custom object's field                                 |
 | `/object_remove_fields.fcgi`| POST       | Yes  | Remove fields from custom objects by id                        |
 | `/user_get_image.fcgi`      | GET / POST | Yes  | Retrieve a user's stored face image (image bytes)              |
-| `/user_set_image.fcgi`      | POST       | Yes  | Upload a user's face image (multipart)                         |
-| `/user_destroy_image.fcgi`  | POST       | Yes  | Remove a user's stored face image                               |
+| `/user_set_image.fcgi`      | POST       | Yes  | Register a user's face image: the documented octet-stream form (`user_id`, `timestamp`, `match`, `bypass_quality_score` in the query; answers scores / errors) or the legacy multipart upload |
+| `/user_destroy_image.fcgi`  | POST       | Yes  | Remove stored face images (`user_id`, `user_ids` or `all`)     |
+| `/user_set_image_list.fcgi`, `/user_get_image_list.fcgi`, `/user_list_images.fcgi`, `/user_test_image.fcgi` | POST / POST / GET / POST | Yes | Batch photo upload and download, list of users with a photo (`get_timestamp`), validate a photo without storing it |
+| `/face_template_extract.fcgi`, `/face_template_extract_list.fcgi`, `/face_template_enroll.fcgi`, `/face_template_destroy.fcgi`, `/face_template_count_distinct.fcgi`, `/face_template_match.fcgi`, `/is_identifying.fcgi` | POST / GET | Yes | Face template operations over deterministic hash-derived mock templates |
+| `/template_extract.fcgi`, `/template_match.fcgi`, `/template_merge.fcgi`, `/is_valid_biometry.fcgi`, `/template_sync_init.fcgi`, `/template_sync_end.fcgi` | POST | Yes | Fingerprint template operations (mocked; the device has no reader) |
+| `/remote_enroll.fcgi`, `/cancel_remote_enroll.fcgi`, `/enroller_state.fcgi` | POST / POST / GET | Yes | Remote enrollment of a face, card, PIN or password; the capture is injected through `/api/enrollment/complete` |
+| `/remote_camera_calibration.fcgi`, `/cancel_remote_camera_calibration.fcgi`, `/camera_calibration_status.fcgi`, `/get_last_snapshot.fcgi`, `/save_screenshot.fcgi` | POST / GET | Yes | Mocked camera: calibration over the device clock, last snapshot and screenshots |
 | `/new_user_identified.fcgi` | POST       | No   | Online-identification callback returning the reply message     |
 | `/logout.fcgi`, `/change_login.fcgi` | POST | Yes | End the session; change the web login/password (persisted in persistent mode) |
 | `/get_ntp_server.fcgi`, `/set_ntp_server.fcgi`, `/get_ntp_server_status.fcgi` | GET / POST / GET | Yes | NTP servers and status |
@@ -191,6 +196,11 @@ from the Control-iD compatibility surface above.
 | `/api/hardware/rfid-module`   | POST   | `{ module }`: `mifare`, `ASK` or `HID`                       |
 | `/api/hardware/alarm`         | POST   | `{ cause, user_id? }`: raise an alarm as the matching sensor would |
 | `/api/hardware/connection`    | POST   | `{ connection_result }`: what `connection_test.fcgi` reports |
+| `/api/enrollment`, `/api/enrollment/complete` | GET / POST | Pending remote enrollment; inject the capture (`image_base64`, `value`, `num_bits`) or a failure (`error`) |
+| `/api/camera`, `/api/camera/snapshot` | GET / GET, POST, DELETE | Camera state; read, inject (JSON `image_base64` or raw bytes) or clear the last snapshot |
+| `/api/face/force-error`, `/api/face/identifying` | POST | `{ code }`: force a face analysis error (1-12, `null` clears); `{ active }`: what `is_identifying` reports |
+| `/api/operation-mode`      | GET / POST | Read or change the operation mode (`DEFAULT`, `CONTINGENCY`); notifies the Monitor |
+| `/api/sip-call`, `/api/usb-drive` | POST | Emit a `sip_call` / `usb_drive` Monitor notification |
 
 ---
 
@@ -228,9 +238,26 @@ curl -X POST "localhost:8080/set_configuration.fcgi?session=<token>" \
 
 The engine composes the destination as
 `http://<hostname>:<port>/<path>/<endpoint>` (e.g. `.../api/notifications/dao`). It treats
-any `2xx` response as success, waits up to **10 seconds** per attempt, and retries up to
+any `2xx` response as success, waits up to `monitor.request_timeout` ms per attempt (5000 by default), and retries up to
 **3** additional times at a fixed 5-second interval. If no target is configured, the event
 is recorded in the interception log as `no_target` and no POST is made.
+
+#### Monitor notifications
+
+Every notification goes through one seam, `MonitorNotifier`, over the push engine: fire and
+forget (a failure never blocks or fails the request that caused it), retried and logged in the
+interception log like any push. Without a configured target the notifications are skipped
+silently, except the ones triggered from the Debug Console, which show `no_target`.
+
+| Endpoint        | Sent when                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------ |
+| `dao`           | a row is inserted, updated or deleted in `access_logs`, `templates`, `cards` or `alarm_logs` |
+| `door`          | a door opens or closes (`access_event_id` only when `monitor.inform_access_event_id=1`)    |
+| `access_photo`  | an access is simulated or authorized remotely, when `monitor.enable_photo_upload=1`        |
+| `operation_mode`| the mode changes, `general.exception_mode` changes, at boot and after a reboot             |
+| `usb_drive`     | a USB drive is plugged / removed (`/api/usb-drive`, audit category `usb`)                  |
+| `sip_call`      | `/api/sip-call`                                                                            |
+| `user_image`, `face_template`, `card`, `pin`, `password` | a remote enrollment with `save: false` and `sync: false` completes |
 
 ---
 
@@ -318,12 +345,13 @@ The emulator intentionally simplifies some hardware behavior. Wherever it diverg
 [official documentation](https://www.controlid.com.br/docs/access-api-pt/), the difference
 is called out here so you can distinguish emulated behavior from the reference:
 
-- **No real biometric matching.** The emulator performs no face detection, template
-  extraction, or 1:N matching. "Authorized" vs. "denied" is a **developer-selected outcome**
-  in the control panel, not the result of a biometric comparison.
-- **Facial photos are for display only.** A user's facial photo is uploaded, stored,
-  previewed in the panel, and served for display via `user_get_image.fcgi` **only**. The
-  emulator performs no face detection, enrollment, or matching against the stored image.
+- **No real biometric matching.** The emulator performs no face detection, real template
+  extraction, or 1:N identification of a person at the door. "Authorized" vs. "denied" is a
+  **developer-selected outcome** in the control panel, not the result of a biometric
+  comparison. The face template operations are mocked (see below).
+- **Facial photos are not analyzed.** A user's facial photo is stored, previewed in the panel,
+  and served via `user_get_image.fcgi`. Registering one derives a mock face template from it
+  (see "Face templates and photo validation"); no real face detection happens.
 - **Access outcomes are simulated, not sensed.** Access-log records and access outcomes are
   produced by the **Simulate** controls and by stored records — not by physical sensing of a
   person at a door.
@@ -542,6 +570,44 @@ is called out here so you can distinguish emulated behavior from the reference:
     documented "no log file" error (400), since no VPN client runs. `check_port_availability`
     checks WEB (80, 443), RTSP (`onvif.rtsp_port`), SIP (`pjsip.server_port`), SIP Outbound
     (`pjsip.server_outbound_port` + range) and ONVIF (`onvif.onvif_port`, 8080), in that order.
+
+  - **Face templates and photo validation (mock).** A face template is 1024 bytes derived
+    from the SHA-256 hash chain of the image bytes: the same image always gives the same
+    template, different images give unrelated ones. `match_score` is
+    `1000 * (1 - 2 * differing-bit-share)` against the documented threshold of 700;
+    `match_similarity` (score x 5) is only reported on iDFace Max. Photos are validated by
+    their JPEG / PNG header only: under 2 MB, at least 160x160 and at most 1920x1080 pixels;
+    the 32-bit pixel depth and `keep_user_image=0` are not applied. The quality scores are
+    derived from the image and always good; a failure of the other codes (2, 4-9, 11, 12) is
+    injected through `/api/face/force-error`. The docs cap `center_pose_quality` at 400 while
+    some success examples show higher values; the mock stays within 400. Templates live in
+    the `face_templates` table, are removed with the user or the photo and are wiped by a
+    factory reset. `user_get_image_list` / `user_list_images` consider a user to have a photo
+    when `image_timestamp > 0`. `user_set_image` keeps accepting the multipart upload of the
+    admin panel next to the documented octet-stream form.
+  - **Fingerprints.** The devices have no fingerprint reader: `remote_enroll` with
+    `type: biometry` is a `400`. The `template_*` calls are mocked (512-byte templates,
+    quality 60-99, `template_match` picks the capture most like the others, `template_merge`
+    hashes them together); `is_valid_biometry` means valid Base64 of at least 16 bytes;
+    `template_sync_init` / `template_sync_end` only flip an in-memory flag.
+  - **Remote enrollment.** The capture cannot come from a person, so a pending enrollment
+    waits for `/api/enrollment/complete`, `cancel_remote_enroll` or a mock 30 s timeout (below nginx's default 60 s, so a held `sync` request answers instead of a 504).
+    `auto`, `countdown` and `extract_template` are accepted and ignored; starting one while
+    another runs is a `400`; with `sync: false` the call answers `{}`. Failures use the
+    documented names (`FACE_EXISTS`, `CARD_EXISTS`, `PIN_EXISTS`, `USER_NONEXISTENT`,
+    `CANCELLED`, `TIMEOUT`, `TEMPLATE_LIMIT_REACHED`). `pin` and `password` values are
+    redacted from the interception log (requests, `/api/enrollment/complete` and the
+    notifications).
+  - **Camera.** Calibration is a mock of 5 s on the device clock (then `calibrated: true`,
+    `discrepancy_offset: 0.0123`); the state is in memory and a reboot only closes the screen.
+    The default snapshot is a 1x1 JPEG, `access_photo` is always a JPEG, and the screenshots
+    are generated PNGs unless a snapshot was injected for the camera frame.
+  - **Monitor.** `dao` batches the changes of one write and, for `access_logs`, carries only
+    the 10 documented fields. The mode names (`DEFAULT` = 0, `CONTINGENCY` = 1) are mock.
+    `access_event_id` creates an `access_events` row on demand. `monitor.request_timeout` is
+    now honored (it was a fixed 10 s). `sip_call` and `usb_drive` have no hardware trigger
+    and are fired from the control panel; no UHF, SecBox or turnstile notification exists
+    on these devices.
 
 ---
 

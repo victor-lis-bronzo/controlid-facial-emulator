@@ -13,8 +13,9 @@
  *   - `dispatch(endpoint, payload)`:
  *       - When no target is configured, records a `no_target` outbound entry and
  *         returns without attempting any HTTP POST (Req 5.5).
- *       - Otherwise POSTs the JSON payload with a 10 s per-request timeout
- *         (Req 5.6). A response status in 200–299 is a success (Req 5.2).
+ *       - Otherwise POSTs the JSON payload with a per-request timeout of
+ *         `monitor.request_timeout` ms (default 5 s, clamped to 1-60 s; Req 5.6
+ *         said a fixed 10 s, see README "Documented divergences"). A response status in 200–299 is a success (Req 5.2).
  *       - On timeout, connection failure, or non-2xx, it retries up to
  *         {@link maxRetries} times with a fixed {@link retryIntervalMs} interval
  *         between attempts — up to 4 attempts total (Req 5.7).
@@ -31,6 +32,7 @@
  */
 import { request } from 'undici';
 import type { ConfigService } from './config-service.js';
+import { redactBody } from './redaction.js';
 import type { InterceptionLogger } from './interception-logger.js';
 import type { PushFailureCategory, PushOutcome } from '../shared/index.js';
 
@@ -119,10 +121,21 @@ const defaultSleep: SleepFn = (ms) =>
     setTimeout(resolve, ms);
   });
 
-export class PushEngine {
-  /** Per-request timeout in milliseconds (Req 5.6). */
-  public readonly timeoutMs = 10_000;
+/** Used when `monitor.request_timeout` is unset, zero or not a number (the catalog default). */
+export const DEFAULT_REQUEST_TIMEOUT_MS = 5000;
+/** Upper bound: far below the 2^31 ms where Node's `setTimeout` overflows, and sane for a push. */
+export const MAX_REQUEST_TIMEOUT_MS = 60_000;
 
+/** `monitor.request_timeout` as a usable per-request timeout in ms. */
+export function clampRequestTimeout(configured: unknown): number {
+  const value = Number(configured);
+  if (!Number.isFinite(value) || value <= 0) {
+    return DEFAULT_REQUEST_TIMEOUT_MS;
+  }
+  return Math.min(Math.max(Math.trunc(value), 1), MAX_REQUEST_TIMEOUT_MS);
+}
+
+export class PushEngine {
   /** Maximum retries after the first attempt — up to 4 attempts total (Req 5.7). */
   public readonly maxRetries = 3;
 
@@ -178,13 +191,15 @@ export class PushEngine {
   ): Promise<PushOutcome> {
     const target = await this.resolvePushTarget(endpoint);
     const body = JSON.stringify(payload ?? null);
+    // The interception log must not become a credential store (PIN / password).
+    const logged = redactBody(target ?? endpoint, body);
 
     // --- No target configured: record no_target, no POST (Req 5.5). ---
     if (target === null) {
       await this.logger.recordOutbound({
         method: 'POST',
         path: endpoint === '' ? '<no-target>' : endpoint,
-        body,
+        body: logged,
         truncated: false,
         outcome: 'no_target',
         attempts: 0,
@@ -197,6 +212,9 @@ export class PushEngine {
         failureCategory: 'no_target',
       };
     }
+
+    // The per-request timeout is the configured `monitor.request_timeout` (ms).
+    const timeoutMs = clampRequestTimeout((await this.config.get('monitor')).request_timeout);
 
     // --- Attempt with bounded retries (up to 1 + maxRetries total). ---
     const maxAttempts = this.maxRetries + 1;
@@ -212,14 +230,14 @@ export class PushEngine {
       lastTimedOut = false;
 
       try {
-        const { statusCode } = await this.httpPost(target, body, this.timeoutMs);
+        const { statusCode } = await this.httpPost(target, body, timeoutMs);
         lastStatusCode = statusCode;
         if (statusCode >= 200 && statusCode <= 299) {
           // Success (Req 5.2): record and return immediately.
           await this.logger.recordOutbound({
             method: 'POST',
             path: target,
-            body,
+            body: logged,
             truncated: false,
             outcome: 'success',
             statusCode,
@@ -261,7 +279,7 @@ export class PushEngine {
     await this.logger.recordOutbound({
       method: 'POST',
       path: target,
-      body,
+      body: logged,
       truncated: false,
       outcome: 'failure',
       statusCode: lastStatusCode,

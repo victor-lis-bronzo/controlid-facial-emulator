@@ -14,9 +14,9 @@
  * real time, which is when the closing `door` notification goes out.
  *
  * Side effects owned here: access logs for opened doors (event per `reason`),
- * the `door` / `dao` monitor notifications (only when a monitor target is
- * configured, never awaited by the request: a dead target retries for a minute)
- * and `alarm_logs` rows for every alarm transition.
+ * `alarm_logs` rows for every alarm transition, and the calls to the
+ * {@link MonitorNotifier} (`door`, `access_photo`); the `dao` of those rows is
+ * reported by the object store.
  *
  * State is in memory only: like the hardware it mocks, it starts clean at
  * every process start (documented divergence).
@@ -27,13 +27,11 @@ import { ValidationError } from '../repositories/errors.js';
 import {
   ACCESS_EVENT,
   type AccessLogRecord,
-  type DaoNotification,
   type DeviceModel,
-  type DoorNotification,
 } from '../shared/index.js';
 import type { ConfigService } from './config-service.js';
 import { HidReader } from './hid-reader.js';
-import type { PushEngine } from './push-engine.js';
+import type { MonitorNotifier } from './monitor-notifier.js';
 
 /** Highest relay / door number the configuration documents (`relayN`, N = 1..4). */
 const MAX_DOORS = 4;
@@ -73,7 +71,7 @@ const BUZZER_HISTORY = 20;
 /** Arms `fn` after `ms`; returns a function that cancels it. */
 export type Schedule = (fn: () => void, ms: number) => () => void;
 
-const defaultSchedule: Schedule = (fn, ms) => {
+export const defaultSchedule: Schedule = (fn, ms) => {
   const timer = setTimeout(fn, ms);
   timer.unref();
   return () => {
@@ -85,7 +83,8 @@ export interface DeviceHardwareDeps {
   config: Pick<ConfigService, 'get'>;
   objects: Pick<ObjectStore, 'load' | 'create'>;
   accessLogs: { appendAccessLog(entry: AccessLogEntry): Promise<AccessLogRecord> };
-  push: Pick<PushEngine, 'resolvePushTarget' | 'dispatch'>;
+  /** Every monitor notification (`door`, `access_photo`, ...) goes through the one notifier. */
+  notifier: Pick<MonitorNotifier, 'door' | 'accessPhoto' | 'flush'>;
   /** Device clock, epoch ms. */
   now: () => number;
   deviceId: number;
@@ -203,7 +202,6 @@ export class DeviceHardware {
   private alarm = { active: false, cause: 0 };
   private rfidModule: string;
   private internetReachable = true;
-  private readonly pending = new Set<Promise<void>>();
   private readonly schedule: Schedule;
 
   constructor(private readonly deps: DeviceHardwareDeps) {
@@ -215,9 +213,7 @@ export class DeviceHardware {
 
   /** Resolve when every notification started so far has been dispatched (tests). */
   async flush(): Promise<void> {
-    while (this.pending.size > 0) {
-      await Promise.all([...this.pending]);
-    }
+    await this.deps.notifier.flush();
   }
 
   /** Apply every elapsed relay timeout and door-left-open rule up to the clock's now. */
@@ -750,11 +746,8 @@ export class DeviceHardware {
         'remote_user_authorization',
       );
     }
-    const notification: DaoNotification = {
-      object_changes: [{ object: 'access_logs', type: 'inserted', values: record }],
-      device_id: this.deps.deviceId,
-    };
-    this.emit('dao', notification);
+    // The `dao` for the new access log is reported by the object store itself.
+    this.deps.notifier.accessPhoto(record);
   }
 
   // --- alarm ----------------------------------------------------------------
@@ -939,31 +932,20 @@ export class DeviceHardware {
   // --- notifications ----------------------------------------------------------
 
   private emitDoor(id: number, open: boolean): void {
-    const notification: DoorNotification = {
-      door: { id, open },
-      device_id: this.deps.deviceId,
-      time: Math.floor(this.deps.now() / 1000),
-    };
-    this.emit('door', notification);
-  }
-
-  /**
-   * Fire-and-forget monitor notification: nothing is sent (and nothing is
-   * logged) when no monitor target is configured, and the request that caused it
-   * never waits for the retries of a dead target. Seam for the Monitor phase.
-   */
-  private emit(endpoint: string, payload: unknown): void {
-    const task = (async (): Promise<void> => {
-      if ((await this.deps.push.resolvePushTarget(endpoint)) === null) {
-        return;
-      }
-      await this.deps.push.dispatch(endpoint, payload);
-    })()
-      .catch(() => undefined)
-      .finally(() => {
-        this.pending.delete(task);
-      });
-    this.pending.add(task);
+    // `access_event_id` (only sent when `monitor.inform_access_event_id` is 1): the
+    // access event of this open/close is recorded in `access_events` on demand.
+    this.deps.notifier.door(id, open, async () => {
+      const { ids } = await this.deps.objects.create('access_events', [
+        {
+          event: 'door',
+          type: open ? 'OPEN' : 'CLOSE',
+          identification: String(id),
+          device_id: String(this.deps.deviceId),
+          timestamp: String(Math.floor(this.deps.now() / 1000)),
+        },
+      ]);
+      return ids[0];
+    });
   }
 }
 

@@ -35,6 +35,9 @@ async function main(): Promise<void> {
       `(mode=${resolved.mode}); control panel at /admin`,
   );
 
+  // The device announces its mode when it comes up (`operation_mode`, last_offline 0).
+  container.operationMode.announceBoot().catch(() => undefined);
+
   // Graceful shutdown on termination signals.
   const shutdown = (signal: string): void => {
     console.log(`[controlid-facial-emulator] received ${signal}, shutting down…`);

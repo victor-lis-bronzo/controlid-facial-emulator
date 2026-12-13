@@ -51,6 +51,7 @@ import { getTableName } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import type { DrizzleDb } from '../db/connection.js';
 import { CustomObjectSchema, type ObjectMetadata } from './custom-objects.js';
+import type { DaoObjectChange } from '../shared/index.js';
 import { DOCUMENTED_OBJECTS, type DocumentedType } from './documented-objects.js';
 import { ValidationError } from './errors.js';
 import {
@@ -63,6 +64,23 @@ import {
 const BUILT_IN_TABLES = new Set(
   Object.values(OBJECT_REGISTRY).map((d) => getTableName(d.table)),
 );
+
+/**
+ * Objects whose writes the Monitor reports (`dao` notification, docs: "Introdução
+ * ao Monitor"): inserts, updates and deletes of these tables only.
+ */
+export const MONITORED_OBJECTS: ReadonlySet<string> = new Set([
+  'access_logs',
+  'templates',
+  'cards',
+  'alarm_logs',
+]);
+
+/** Ids per `IN (...)` statement when loading the records of a write. */
+const RECORD_CHUNK = 500;
+
+/** Receives the changes one write made to a monitored object (the Monitor's `dao`). */
+export type ObjectChangeListener = (changes: DaoObjectChange[]) => void;
 
 /** Tables a factory reset must NOT empty (not user data, or emptied elsewhere). */
 const NOT_USER_DATA_TABLES = new Set([
@@ -156,7 +174,13 @@ export class ObjectStore {
   /** Runtime-defined object types (`object_add` & friends). */
   readonly custom: CustomObjectSchema;
 
-  constructor(private readonly db: DrizzleDb) {
+  constructor(
+    private readonly db: DrizzleDb,
+    /** Called after every committed write to a {@link MONITORED_OBJECTS} table. */
+    private readonly onChange?: ObjectChangeListener,
+    /** Whether anyone would receive a change right now; when it says no, no record is loaded. */
+    private readonly hasInterest?: () => Promise<boolean>,
+  ) {
     this.custom = new CustomObjectSchema(db, {
       has: (object) => OBJECT_REGISTRY[object] !== undefined,
       hasField: (object, field) => OBJECT_REGISTRY[object]?.columns[field] !== undefined,
@@ -443,6 +467,54 @@ export class ObjectStore {
     }
   }
 
+  /** Whether a write to `object` has to be reported (monitored table and someone listening). */
+  private async isWatched(object: string): Promise<boolean> {
+    if (this.onChange === undefined || !MONITORED_OBJECTS.has(object)) {
+      return false;
+    }
+    if (this.hasInterest === undefined) {
+      return true;
+    }
+    try {
+      return await this.hasInterest();
+    } catch {
+      return false;
+    }
+  }
+
+  /** Wire records of the given ids, in chunks (SQLite caps the bound variables of one statement). */
+  private async recordsById(object: string, ids: number[]): Promise<Record<string, string>[]> {
+    const records: Record<string, string>[] = [];
+    for (let i = 0; i < ids.length; i += RECORD_CHUNK) {
+      const rows = await this.load(object, { id: { IN: ids.slice(i, i + RECORD_CHUNK) } });
+      records.push(...(rows as Record<string, string>[]));
+    }
+    return records;
+  }
+
+  /**
+   * Report a write to the change listener. Loading the records is part of the guarded
+   * path: a committed write is never failed by the Monitor.
+   */
+  private async report(
+    object: string,
+    type: string,
+    source: number[] | Record<string, string>[],
+  ): Promise<void> {
+    if (this.onChange === undefined || source.length === 0) {
+      return;
+    }
+    try {
+      const values =
+        typeof source[0] === 'number' ? await this.recordsById(object, source as number[]) : (source as Record<string, string>[]);
+      if (values.length > 0) {
+        this.onChange(values.map((row) => ({ object, type, values: row })));
+      }
+    } catch {
+      /* the Monitor must never break a write */
+    }
+  }
+
   /**
    * Insert one or more rows for `object`, returning the assigned ids in order
    * (Req 4.1). Value keys are validated against the object's known columns; an
@@ -456,6 +528,9 @@ export class ObjectStore {
     const ids: number[] = [];
     for (const value of values) {
       ids.push(this.insertOne(def, object, value));
+    }
+    if (await this.isWatched(object)) {
+      await this.report(object, 'inserted', ids);
     }
     return { ids };
   }
@@ -568,6 +643,15 @@ export class ObjectStore {
     const def = this.writableDefinition(object);
     const valueCols = this.resolveColumns(def, values, 'value');
     const whereClause = this.whereClause(def, object, where, 'where');
+    const watched = await this.isWatched(object);
+    let affected: number[] = [];
+    if (watched) {
+      try {
+        affected = (await this.load(object, where, { fields: ['id'] })).map((r) => Number(r.id));
+      } catch {
+        /* the Monitor must never break a write */
+      }
+    }
 
     try {
       const result = this.db
@@ -576,6 +660,9 @@ export class ObjectStore {
         .set(this.toSchemaValues(valueCols, values))
         .where(whereClause)
         .run();
+      if (watched && result.changes > 0) {
+        await this.report(object, 'updated', affected);
+      }
       return { changes: result.changes };
     } catch (error) {
       if (isConstraintError(error)) {
@@ -605,6 +692,8 @@ export class ObjectStore {
       this.resolveColumns(def, value, 'value');
     }
     const sqlite = this.db.$client;
+    const inserted: number[] = [];
+    const updated: number[] = [];
     const changes = sqlite.transaction(() => {
       let count = 0;
       for (const value of values) {
@@ -641,15 +730,20 @@ export class ObjectStore {
                 throw error;
               }
             }
+            updated.push(Number((existing as { id?: number }).id));
             count += 1;
             continue;
           }
         }
-        this.insertOne(def, object, value);
+        inserted.push(this.insertOne(def, object, value));
         count += 1;
       }
       return count;
     })();
+    if (await this.isWatched(object)) {
+      await this.report(object, 'inserted', inserted);
+      await this.report(object, 'updated', updated);
+    }
     return { changes };
   }
 
@@ -660,6 +754,14 @@ export class ObjectStore {
   async destroy(object: string, where: unknown): Promise<ChangesResult> {
     const def = this.writableDefinition(object);
     const whereClause = this.whereClause(def, object, where, 'where');
+    let removed: Record<string, string>[] = [];
+    if (await this.isWatched(object)) {
+      try {
+        removed = (await this.load(object, where)) as Record<string, string>[];
+      } catch {
+        /* the Monitor must never break a write */
+      }
+    }
 
     try {
       const result = this.db
@@ -667,7 +769,9 @@ export class ObjectStore {
         .delete(def.table as any)
         .where(whereClause)
         .run();
-
+      if (result.changes > 0) {
+        await this.report(object, 'deleted', removed);
+      }
       return { changes: result.changes };
     } catch (error) {
       if (isConstraintError(error)) {

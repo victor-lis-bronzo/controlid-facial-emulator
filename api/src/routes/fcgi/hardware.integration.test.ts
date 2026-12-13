@@ -193,6 +193,8 @@ describe('execute_actions.fcgi + doors_state.fcgi', () => {
   });
 });
 
+const doorPushes = (): { url: string; body: unknown }[] => pushed.filter((p) => p.url.endsWith('/door'));
+
 describe('door monitor notification', () => {
   async function configureMonitor(): Promise<void> {
     await post('/set_configuration.fcgi', {
@@ -205,9 +207,9 @@ describe('door monitor notification', () => {
     await configureMonitor();
     await post('/execute_actions.fcgi', door());
     await h.container.hardware.flush();
-    expect(pushed).toHaveLength(1);
-    expect(pushed[0]?.url).toBe('http://192.168.0.20:8000/api/notifications/door');
-    expect(pushed[0]?.body).toMatchObject({
+    expect(doorPushes()).toHaveLength(1);
+    expect(doorPushes()[0]?.url).toBe('http://192.168.0.20:8000/api/notifications/door');
+    expect(doorPushes()[0]?.body).toMatchObject({
       door: { id: 1, open: true },
       device_id: 478435,
       time: Math.floor(clock / 1000),
@@ -217,8 +219,8 @@ describe('door monitor notification', () => {
     clock += 3001;
     await h.timers.fireAll();
     await h.container.hardware.flush();
-    expect(pushed).toHaveLength(2);
-    expect(pushed[1]?.body).toMatchObject({ door: { id: 1, open: false } });
+    expect(doorPushes()).toHaveLength(2);
+    expect(doorPushes()[1]?.body).toMatchObject({ door: { id: 1, open: false } });
     expect(h.timers.pending()).toEqual([]);
   });
 
@@ -231,14 +233,14 @@ describe('door monitor notification', () => {
     await post('/set_system_time.fcgi', { day: 14, month: 11, year: 2023, hour: 21, minute: 13, second: 20 });
     await h.timers.fireAll();
     await h.container.hardware.flush();
-    expect(pushed).toHaveLength(1); // still open: no closing push yet
+    expect(doorPushes()).toHaveLength(1); // still open: no closing push yet
     expect(h.timers.pending()).toHaveLength(1);
     expect(h.timers.pending()[0]).toBeGreaterThan(3_000_000);
     clock += 3_600_000 + 3001;
     await h.timers.fireAll();
     await h.container.hardware.flush();
-    expect(pushed).toHaveLength(2);
-    expect(pushed[1]?.body).toMatchObject({ door: { id: 1, open: false } });
+    expect(doorPushes()).toHaveLength(2);
+    expect(doorPushes()[1]?.body).toMatchObject({ door: { id: 1, open: false } });
   });
 
   it('dispose cancels the pending timers', async () => {

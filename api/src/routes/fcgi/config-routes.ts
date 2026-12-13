@@ -64,7 +64,16 @@ export function registerConfigRoutes(
 
       // ConfigService.set validates all-or-nothing and throws ValidationError
       // (→ 400 naming the rejected key) when anything is invalid (Req 3.2).
+      const general = (patch as ConfigPatch).general as Record<string, unknown> | undefined;
+      const previousException =
+        general !== undefined && Object.hasOwn(general, 'exception_mode') ?
+          String((await container.config.get('general', ['exception_mode'])).exception_mode)
+        : undefined;
       await container.config.set(patch as ConfigPatch);
+      if (previousException !== undefined) {
+        // The Monitor reports the exception mode inside `operation_mode`.
+        await container.operationMode.exceptionModeChanged(previousException);
+      }
 
       // Audit trail: names only, never values (some are credentials).
       const changed = Object.entries(patch).flatMap(([module, values]) =>

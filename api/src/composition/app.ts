@@ -39,6 +39,9 @@ import { registerExportRoutes } from '../routes/fcgi/export-routes.js';
 import { registerSystemRoutes } from '../routes/fcgi/system-routes.js';
 import { registerSchemaRoutes } from '../routes/fcgi/schema-routes.js';
 import { registerHardwareRoutes } from '../routes/fcgi/hardware-routes.js';
+import { registerFaceRoutes } from '../routes/fcgi/face-routes.js';
+import { registerDeviceRoutes } from '../routes/fcgi/device-routes.js';
+import { registerDeviceControlRoutes } from '../routes/control-panel/device-control-routes.js';
 import { registerHardwareControlRoutes } from '../routes/control-panel/hardware-control-routes.js';
 import { registerControlPanelRoutes } from '../routes/control-panel/control-panel-routes.js';
 import { redactBody } from '../services/redaction.js';
@@ -117,6 +120,31 @@ const KNOWN_FCGI_ROUTES: Record<string, ReadonlyArray<'GET' | 'POST'>> = {
   '/user_get_image.fcgi': ['GET', 'POST'],
   '/user_set_image.fcgi': ['POST'],
   '/user_destroy_image.fcgi': ['POST'],
+  '/user_list_images.fcgi': ['GET', 'POST'],
+  '/user_get_image_list.fcgi': ['POST'],
+  '/user_set_image_list.fcgi': ['POST'],
+  '/user_test_image.fcgi': ['POST'],
+  '/face_template_extract.fcgi': ['POST'],
+  '/face_template_extract_list.fcgi': ['POST'],
+  '/face_template_enroll.fcgi': ['POST'],
+  '/face_template_destroy.fcgi': ['POST'],
+  '/face_template_count_distinct.fcgi': ['GET'],
+  '/face_template_match.fcgi': ['POST'],
+  '/is_identifying.fcgi': ['GET'],
+  '/template_extract.fcgi': ['POST'],
+  '/template_match.fcgi': ['POST'],
+  '/template_merge.fcgi': ['POST'],
+  '/is_valid_biometry.fcgi': ['POST'],
+  '/template_sync_init.fcgi': ['POST'],
+  '/template_sync_end.fcgi': ['POST'],
+  '/remote_enroll.fcgi': ['POST'],
+  '/cancel_remote_enroll.fcgi': ['POST'],
+  '/enroller_state.fcgi': ['GET'],
+  '/remote_camera_calibration.fcgi': ['POST'],
+  '/cancel_remote_camera_calibration.fcgi': ['POST'],
+  '/camera_calibration_status.fcgi': ['POST'],
+  '/get_last_snapshot.fcgi': ['GET'],
+  '/save_screenshot.fcgi': ['POST'],
   '/new_user_identified.fcgi': ['POST'],
   '/execute_actions.fcgi': ['POST'],
   '/doors_state.fcgi': ['POST'],
@@ -188,6 +216,7 @@ export async function buildApp(
   // Cancel the mocked hardware's real-time timers on shutdown.
   app.addHook('onClose', async () => {
     container.hardware.dispose();
+    container.enrollment.dispose();
   });
 
   // --- Global plugins ---
@@ -235,6 +264,17 @@ export async function buildApp(
         parsed[key] = value;
       }
       done(null, parsed);
+    },
+  );
+
+  // application/octet-stream: image / template bytes arrive as a Buffer. The
+  // interception tap records only their size, never the binary.
+  app.addContentTypeParser(
+    'application/octet-stream',
+    { parseAs: 'buffer' },
+    (request, body: Buffer, done) => {
+      request[RAW_BODY_KEY] = `<binary ${String(body.length)} bytes>`;
+      done(null, body);
     },
   );
 
@@ -291,8 +331,11 @@ export async function buildApp(
   registerSystemRoutes(app, container, requireSession);
   registerExportRoutes(app, container, requireSession);
   registerHardwareRoutes(app, container, requireSession);
+  registerFaceRoutes(app, container, requireSession);
+  registerDeviceRoutes(app, container, requireSession);
   registerControlPanelRoutes(app, container);
   registerHardwareControlRoutes(app, container);
+  registerDeviceControlRoutes(app, container);
   registerInterceptionRoutes(app, container);
 
   // --- 405 for known .fcgi paths called with an unsupported method (Req 1.6). ---
