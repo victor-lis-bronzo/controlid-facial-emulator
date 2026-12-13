@@ -86,7 +86,7 @@ export interface DeviceHardwareDeps {
   objects: Pick<ObjectStore, 'load' | 'create'>;
   accessLogs: { appendAccessLog(entry: AccessLogEntry): Promise<AccessLogRecord> };
   /** Every monitor notification (`door`, `access_photo`, ...) goes through the one notifier. */
-  notifier: Pick<MonitorNotifier, 'door' | 'accessPhoto' | 'flush'>;
+  notifier: Pick<MonitorNotifier, 'door' | 'secbox' | 'accessPhoto' | 'flush'>;
   /** Device clock, epoch ms. */
   now: () => number;
   deviceId: number;
@@ -233,6 +233,7 @@ export class DeviceHardware {
     for (const [id, until] of [...this.secBoxUntil]) {
       if (until <= now) {
         this.secBoxUntil.delete(id);
+        this.emitSecBox(id, false);
       }
     }
     await this.evaluateDoorOpenAlarm(general, now);
@@ -434,7 +435,11 @@ export class DeviceHardware {
         await this.openRelay(action.id, num(general, `relay${String(action.id)}_timeout`, 3000), general);
       } else {
         const row = secBoxes.find((box) => box.id === action.id)?.row;
+        const wasOpen = this.secBoxUntil.has(action.id);
         this.secBoxUntil.set(action.id, this.deps.now() + num(row ?? {}, 'relay_timeout', 3000));
+        if (!wasOpen) {
+          this.emitSecBox(action.id, true);
+        }
         this.settleLater(num(row ?? {}, 'relay_timeout', 3000) + 1);
       }
       if (options.log !== false) {
@@ -940,6 +945,21 @@ export class DeviceHardware {
   }
 
   // --- notifications ----------------------------------------------------------
+
+  private emitSecBox(id: number, open: boolean): void {
+    this.deps.notifier.secbox(id, open, async () => {
+      const { ids } = await this.deps.objects.create('access_events', [
+        {
+          event: 'secbox',
+          type: open ? 'OPEN' : 'CLOSE',
+          identification: String(id),
+          device_id: String(this.deps.deviceId),
+          timestamp: String(Math.floor(this.deps.now() / 1000)),
+        },
+      ]);
+      return ids[0];
+    });
+  }
 
   private emitDoor(id: number, open: boolean): void {
     // `access_event_id` (only sent when `monitor.inform_access_event_id` is 1): the

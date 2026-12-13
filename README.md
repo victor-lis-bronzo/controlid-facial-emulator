@@ -603,7 +603,9 @@ is called out here so you can distinguish emulated behavior from the reference:
     and the reported door state changes (open, and the auto-close), not awaited by the
     request; nothing is logged without a target. `access_event_id` is included only with
     `monitor.inform_access_event_id=1` for a door change tied to an access event; the iDAccess
-    `event` object is never included, and the `secbox` notification is not sent (Monitor phase).
+    `event` object is never included. The iDFace relay (SecBox) sends the documented `secbox`
+    notification on open and close (`event.type` 1 OPEN / 2 CLOSE; `access_event_id` with
+    `inform_access_event_id=1`); `door` covers the numbered doors.
   - **GPIO / IO.** The pin map is a mock: 0 tamper, 1 SIP button (iDFace) or expansion input 1
     (Max; 2-3 for the other expansions, enabled by `gpio_extN_mode`), 4-7 relays 1-4, 8
     speaker. `pin` names, `pullup`, `activation_mode` (1) and `debounce_ms` (50) are fixed;
@@ -685,8 +687,7 @@ is called out here so you can distinguish emulated behavior from the reference:
     shape real integrations validate). The mode names (`DEFAULT` = 0, `CONTINGENCY` = 1) are mock.
     `access_event_id` creates an `access_events` row on demand. `monitor.request_timeout` is
     now honored (it was a fixed 10 s). `sip_call` and `usb_drive` have no hardware trigger
-    and are fired from the control panel; no UHF, SecBox or turnstile notification exists
-    on these devices.
+    and are fired from the control panel; no UHF or turnstile notification exists on these devices.
 
 - **Online mode (Phase 5).**
   - `/api/online/identify` in Pro mode takes the identified `user_id` from the caller;
@@ -735,9 +736,9 @@ is called out here so you can distinguish emulated behavior from the reference:
     at once when changed) while a Monitor target is set and `general.online` is off.
   - Sessions use the host clock: `set_system_time` does not expire them.
   - `set_configuration` always answers `{}` (the docs say an object with the modified parameters
-    without showing one). `monitor.infer` is accepted and ignored (the device would adopt the
-    last server that contacted it). The `/template`, `/fingerprint`, `/tag` and `/catra_event`
-    notifications are never emitted (nor `secbox`). The Monitor always uses `http://`; there is no
+    without showing one). With `monitor.infer=1` the Monitor hostname follows the address of the last
+    (non-loopback) caller of a `.fcgi` endpoint. The `/template`, `/fingerprint`, `/tag` and `/catra_event`
+    notifications are never emitted. The Monitor always uses `http://`; there is no
     https support.
   - A single Push command reports `response` as a JSON string, like the `transactions` branch and
     the docs' field table (the docs' example shows an object, but consumers parse the string).

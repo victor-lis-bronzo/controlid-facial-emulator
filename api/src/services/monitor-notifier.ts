@@ -17,6 +17,7 @@
  * Time and device id come from the injected device clock and the device id.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomUUID } from 'node:crypto';
 import type {
   AccessLogRecord,
   AccessPhotoNotification,
@@ -26,6 +27,7 @@ import type {
   EnrollmentNotification,
   OperationModeNotification,
   PushOutcome,
+  SecBoxNotification,
   SipCallNotification,
   UsbDriveNotification,
 } from '../shared/index.js';
@@ -217,6 +219,33 @@ export class MonitorNotifier {
         time: this.seconds(),
       };
       return this.send('door', notification, explicit);
+    });
+  }
+
+  /**
+   * `secbox`: a SecBox relay (the iDFace door) opened or closed. `access_event_id` is added only
+   * when `monitor.inform_access_event_id` is 1.
+   */
+  secbox(id: number, open: boolean, accessEventId?: () => Promise<number | undefined>): void {
+    this.track(async (explicit) => {
+      const eventId =
+        accessEventId !== undefined && (await this.monitorFlag('inform_access_event_id')) ?
+          await accessEventId()
+        : undefined;
+      const time = this.seconds();
+      const notification: SecBoxNotification = {
+        secbox: { id, open },
+        event: {
+          type: open ? 1 : 2,
+          name: open ? 'OPEN' : 'CLOSE',
+          time,
+          uuid: randomUUID().slice(0, 8),
+        },
+        ...(eventId === undefined ? {} : { access_event_id: eventId }),
+        device_id: this.deps.deviceId,
+        time,
+      };
+      return this.send('secbox', notification, explicit);
     });
   }
 

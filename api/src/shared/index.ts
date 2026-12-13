@@ -34,6 +34,7 @@ export type {
   DeviceIsAliveNotification,
   OperationModeNotification,
   DoorNotification,
+  SecBoxNotification,
   UsbDriveNotification,
   SipCallNotification,
   AccessPhotoNotification,
