@@ -43,6 +43,7 @@ import { registerFaceRoutes } from '../routes/fcgi/face-routes.js';
 import { registerDeviceRoutes } from '../routes/fcgi/device-routes.js';
 import { registerDeviceControlRoutes } from '../routes/control-panel/device-control-routes.js';
 import { registerHardwareControlRoutes } from '../routes/control-panel/hardware-control-routes.js';
+import { registerOnlineControlRoutes } from '../routes/control-panel/online-control-routes.js';
 import { registerControlPanelRoutes } from '../routes/control-panel/control-panel-routes.js';
 import { redactBody } from '../services/redaction.js';
 import { registerInterceptionRoutes } from '../routes/interception/interception-routes.js';
@@ -146,6 +147,7 @@ const KNOWN_FCGI_ROUTES: Record<string, ReadonlyArray<'GET' | 'POST'>> = {
   '/get_last_snapshot.fcgi': ['GET'],
   '/save_screenshot.fcgi': ['POST'],
   '/new_user_identified.fcgi': ['POST'],
+  '/change_idcloud_code.fcgi': ['GET'],
   '/execute_actions.fcgi': ['POST'],
   '/doors_state.fcgi': ['POST'],
   '/gpio_state.fcgi': ['POST'],
@@ -217,6 +219,8 @@ export async function buildApp(
   app.addHook('onClose', async () => {
     container.hardware.dispose();
     container.enrollment.dispose();
+    container.online.dispose();
+    container.pushClient.dispose();
   });
 
   // --- Global plugins ---
@@ -336,6 +340,7 @@ export async function buildApp(
   registerControlPanelRoutes(app, container);
   registerHardwareControlRoutes(app, container);
   registerDeviceControlRoutes(app, container);
+  registerOnlineControlRoutes(app, container);
   registerInterceptionRoutes(app, container);
 
   // --- 405 for known .fcgi paths called with an unsupported method (Req 1.6). ---
@@ -374,6 +379,23 @@ export async function buildApp(
   // the error/404 handlers were installed above so they apply to every route.
   await registerStaticAssets(app, options.env ?? process.env);
 
+  // Push mode runs the server's commands through the device's own routes.
+  container.pushClient.setExecutor(async (request) => {
+    const response = await app.inject({
+      method: request.method,
+      url: request.url,
+      headers: request.contentType === undefined ? {} : { 'content-type': request.contentType },
+      payload: request.payload,
+    });
+    return {
+      statusCode: response.statusCode,
+      contentType: String(response.headers['content-type'] ?? ''),
+      body: response.rawPayload,
+    };
+  });
+
   await app.ready();
+  // A persisted `push_server` starts polling at boot.
+  await container.pushClient.reconfigure();
   return app;
 }

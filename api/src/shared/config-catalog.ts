@@ -417,7 +417,7 @@ const pushServer = mod('push_server');
 const PUSH_SERVER: ParamSpec[] = [
   pushServer.int('push_request_timeout', 5000, { min: 0 }),
   pushServer.int('push_request_period', 60, { min: 1 }),
-  pushServer.str('push_remote_address', '', { pattern: /^([^:\s]+:\d{1,5})?$/ }),
+  pushServer.str('push_remote_address', '', { pattern: /^(https?:\/\/\S+|[^:\s/]+:\d{1,5}(\/\S*)?)?$/ }),
 ];
 
 const wiegandSizes = [26, 32, 34, 35, 37, 40, 42, 66] as const;

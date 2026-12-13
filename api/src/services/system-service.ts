@@ -6,6 +6,7 @@
  * reboot only invalidates sessions, restarts the uptime and writes a `boot`
  * audit entry; nothing is dispatched to the monitor.
  */
+import { randomBytes } from 'node:crypto';
 import { users as usersTable } from '../db/schema.js';
 import type { DrizzleDb } from '../db/connection.js';
 import type { DeviceStateRepository } from '../repositories/device-state-repository.js';
@@ -66,6 +67,8 @@ export interface FactoryResetOptions {
 }
 
 /** Mock network identity of the emulated device (also what redirect compares against). */
+const IDCLOUD_CODE_KEY = 'idcloud_code';
+
 export const DEVICE_ADDRESS = {
   ip: '192.168.0.129',
   netmask: '255.255.255.0',
@@ -184,12 +187,17 @@ export class SystemService {
       version: info.firmwareVersion,
       device_id: String(info.deviceId),
       secbox_version: '',
-      iDCloud_code: '',
+      iDCloud_code: this.deps.state.get(IDCLOUD_CODE_KEY) ?? '',
       online: general.online === 1,
       online_available: true,
       device_name: model.name,
       device_two_names: model.twoNames,
     };
+  }
+
+  /** `change_idcloud_code.fcgi`: a new (mock) iDCloud verification code. */
+  changeIdCloudCode(): void {
+    this.deps.state.set(IDCLOUD_CODE_KEY, randomBytes(4).toString('hex').toUpperCase());
   }
 
   /** `reboot.fcgi` / `GET /reboot`: sessions end and uptime restarts. */
@@ -247,7 +255,7 @@ export class SystemService {
         // The OEM code is preserved, so is the firmware it approved.
         await config.writeInternal({ general: { oem_approved_fw: approved } });
       }
-      state.deleteMany([NTP_SERVERS_KEY, RECOVERY_PASSWORD_KEY, MASTER_PASSWORD_KEY]);
+      state.deleteMany([IDCLOUD_CODE_KEY, NTP_SERVERS_KEY, RECOVERY_PASSWORD_KEY, MASTER_PASSWORD_KEY]);
       credentials.resetToFactory();
       this.deps.clock.reset();
     }

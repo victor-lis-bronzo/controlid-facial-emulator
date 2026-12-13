@@ -56,6 +56,9 @@ import { ExportService } from '../services/export-service.js';
 import { OemService } from '../services/oem-service.js';
 import { DeviceHardware, defaultSchedule, type Schedule } from '../services/device-hardware.js';
 import { DiagnosticsService } from '../services/diagnostics-service.js';
+import { OnlineClientService } from '../services/online-client-service.js';
+import { PushClientService } from '../services/push-client-service.js';
+import { defaultDeviceHttp, type DeviceHttpFn } from '../services/device-http.js';
 import { MonitorNotifier } from '../services/monitor-notifier.js';
 import { OperationModeService } from '../services/operation-mode-service.js';
 import { CameraService } from '../services/camera-service.js';
@@ -83,6 +86,8 @@ export interface BuildContainerOverrides {
   now?: () => number;
   /** Injected HTTP client for `request_redirect.fcgi` (avoids real network in tests). */
   redirectHttp?: RedirectHttpFn;
+  /** Injected HTTP client for online-mode events and Push polling. */
+  deviceHttp?: DeviceHttpFn;
   /** Injected photo storage (in-memory in tests) instead of the disk-backed default. */
   photoStorage?: PhotoStorage;
   /** Injected timer for the mocked hardware's real-time effects (relay auto-close notification). */
@@ -127,6 +132,10 @@ export interface Container {
   /** The single emitter of every Monitor notification (`/api/notifications/*`). */
   readonly notifier: MonitorNotifier;
   readonly operationMode: OperationModeService;
+  /** Online mode: identification events to the server and contingency. */
+  readonly online: OnlineClientService;
+  /** Push mode: polls a server for commands. */
+  readonly pushClient: PushClientService;
   /** Mocked camera: calibration and snapshot images. */
   readonly camera: CameraService;
   /** Mocked face recognition: photos, templates, validation. */
@@ -260,7 +269,36 @@ export function buildContainer(
     deviceModel: resolved.deviceModel,
     now: clock.now,
   });
+  const operationMode = new OperationModeService({ notifier, config, now: clock.now });
+  const deviceHttp = overrides.deviceHttp ?? defaultDeviceHttp;
+  const online = new OnlineClientService({
+    config,
+    store: objectStore,
+    users,
+    photos,
+    camera,
+    hardware,
+    notifier,
+    operationMode,
+    logger,
+    http: deviceHttp,
+    schedule: overrides.hardwareSchedule ?? defaultSchedule,
+    deviceId: resolved.deviceId,
+    deviceModel: resolved.deviceModel,
+    now: clock.now,
+  });
+  const pushClient = new PushClientService({
+    config,
+    sessions,
+    logger,
+    http: deviceHttp,
+    schedule: overrides.hardwareSchedule ?? defaultSchedule,
+    deviceId: resolved.deviceId,
+  });
   const enrollment = new EnrollmentService({
+    onFaceTemplate: (userId, template) => {
+      online.faceTemplateCreated(userId, template).catch(() => undefined);
+    },
     notifier,
     config,
     face,
@@ -270,7 +308,6 @@ export function buildContainer(
     deviceModel: resolved.deviceModel,
     schedule: overrides.hardwareSchedule ?? defaultSchedule,
   });
-  const operationMode = new OperationModeService({ notifier, config, now: clock.now });
   const system = new SystemService({
     db,
     config,
@@ -282,7 +319,7 @@ export function buildContainer(
     objectStore,
     photos,
     hardware,
-    peripherals: [camera, enrollment, operationMode],
+    peripherals: [camera, enrollment, operationMode, online, pushClient],
     info: {
       deviceId: resolved.deviceId,
       deviceModel: resolved.deviceModel,
@@ -332,6 +369,8 @@ export function buildContainer(
     diagnostics,
     notifier,
     operationMode,
+    online,
+    pushClient,
     camera,
     face,
     faceTemplates,

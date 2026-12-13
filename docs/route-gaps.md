@@ -118,5 +118,9 @@ Implemented as Phases 3 and 4 (#122-#127): remote enrollment (`remote_enroll`,
 `save_screenshot`) and the Monitor notifications `dao`, `operation_mode`, `usb_drive`, `door`,
 `access_photo`, `sip_call`, `user_image`, `face_template`, `card`, `pin` and `password`.
 
+Implemented as Phase 5 (#128-#130): online mode (the `new_*` identification events,
+`new_user_enrolled`, `face_template_create`, result handling, contingency), Push mode
+(`GET /push`, `POST /result`, `transactions`) and `change_idcloud_code`.
+
 Still documented but not implemented (Route Gaps): network settings and the push-delivery
 variant of the exports.

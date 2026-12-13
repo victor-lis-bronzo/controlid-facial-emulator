@@ -12,7 +12,7 @@
 export const REDACTED = '[REDACTED]';
 
 /** Field names that carry secrets on the sensitive `.fcgi` paths. */
-const SECRET_FIELD = /pass(word)?|secret|license|oem_code|private_key|token/i;
+const SECRET_FIELD = /pass(word)?|secret|license|oem_code|private_key|token|^pin$/i;
 
 /** Paths whose bodies are scrubbed with {@link SECRET_FIELD}. */
 const SENSITIVE_PATHS = new Set([
@@ -24,6 +24,7 @@ const SENSITIVE_PATHS = new Set([
   '/set_oem_approved_fw.fcgi',
   '/request_redirect.fcgi',
   '/user_hash_password.fcgi',
+  '/api/online/identify',
 ]);
 
 /** Configuration modules whose secret-like keys are scrubbed in `set_configuration`. */

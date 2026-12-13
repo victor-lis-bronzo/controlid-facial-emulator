@@ -94,6 +94,8 @@ interface Pending {
 
 export interface EnrollmentDeps {
   notifier: Pick<MonitorNotifier, 'enrollment'>;
+  /** An asynchronous face enrollment produced a template (online mode reports it). */
+  onFaceTemplate?: (userId: number, template: string) => void;
   config: Pick<ConfigService, 'get'>;
   face: Pick<FaceService, 'analyze' | 'storePhoto'>;
   users: Pick<UserRepository, 'existingIds'>;
@@ -289,6 +291,9 @@ export class EnrollmentService {
     this.lastError = 'UNKNOWN';
     if (!pending.save && !pending.sync) {
       this.deps.notifier.enrollment(outcome.notification);
+    }
+    if (!pending.sync && outcome.notification.kind === 'face_template') {
+      this.deps.onFaceTemplate?.(outcome.notification.user_id, outcome.notification.face_template);
     }
     pending.settle(this.response(pending.userId, { success: true, ...outcome.response }));
     return this.state();
