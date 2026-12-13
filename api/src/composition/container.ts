@@ -337,6 +337,9 @@ export function buildContainer(
     onFaceTemplate: (userId, template) => {
       online.faceTemplateCreated(userId, template).catch(() => undefined);
     },
+    onFaceImage: (userId, image) => {
+      online.faceCreated(userId, image).catch(() => undefined);
+    },
     notifier,
     config,
     face,

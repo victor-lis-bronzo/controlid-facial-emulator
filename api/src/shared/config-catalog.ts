@@ -381,6 +381,11 @@ const FACE_ID: ParamSpec[] = [
   faceId.int('match_score_threshold', 700, { doc: true, min: 0, max: 1000 }),
   faceId.num('match_similarity_threshold', 3.5, { doc: true, min: 0 }),
   faceId.int('face_enroll_mode', 0, { oneOf: [0, 1] }),
+  faceId.flag('totp_enabled', 0),
+  faceId.int('totp_window_size', 30, { min: 1, max: 3600 }),
+  faceId.int('totp_window_num', 1, { min: 0, max: 10 }),
+  faceId.flag('totp_single_use', 0),
+  faceId.num('totp_tz_offset', 0, { min: -12, max: 14 }),
 ];
 
 const cameraOverlay = mod('camera_overlay');

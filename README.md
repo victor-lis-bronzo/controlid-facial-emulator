@@ -242,6 +242,8 @@ and the access log.
 curl -X POST localhost:8080/api/online/identify -H 'content-type: application/json' -d '{"type":"card","card_value":123456}'
 curl -X POST localhost:8080/api/online/identify -H 'content-type: application/json' -d '{"type":"user","user_id":1}'
 curl -X POST localhost:8080/api/online/user-enrolled -H 'content-type: application/json' -d '{"user_id":1}'
+# the exit (REX) button: sends new_rex_log.fcgi
+curl -X POST localhost:8080/api/online/rex-log -H 'content-type: application/json' -d '{"user_id":1,"portal_id":1}'
 ```
 
 `type` is `user` (Pro only), `card`, `qrcode`, `pin`, `user_password` or `face`. In Pro mode every
@@ -694,8 +696,17 @@ is called out here so you can distinguish emulated behavior from the reference:
     `/api/simulate/identify` looks the credential up first.
   - `identifier_id` defaults to `win0` for every credential (override with `identifier`);
     `component_id` is `1`; the face template is the same hash-derived mock as elsewhere.
-  - No `new_biometric_image` / `new_biometric_template` (no fingerprint reader), `new_uhf_tag`,
-    `new_rex_log` or `face_create`, and the server's `session_is_valid.fcgi` is never called.
+  - No `new_biometric_image` / `new_biometric_template` (no fingerprint reader) or `new_uhf_tag`,
+    and the server's `session_is_valid.fcgi` is never called. `face_create.fcgi` is sent after an
+    asynchronous `remote_enroll` of a face when `enroller.return_face_template` is 0 (otherwise
+    `face_template_create.fcgi`); `new_rex_log.fcgi` is fired from `/api/online/rex-log`.
+  - A server answer with `event` 4 (identification pending, sample-server extension `next_event`)
+    is reported as applied with its `next_event`; nothing is logged or opened until the next credential.
+  - Dynamic QR Code (TOTP): with `face_id.totp_enabled=1` a QR whose 64 bits are a 24-bit one-time
+    code over a 40-bit `cards.value` is accepted for a card with a `secret` (`totp_window_size`,
+    `totp_window_num`, `totp_tz_offset`). The docs give neither the secret encoding nor the code
+    truncation: the emulator uses the secret's UTF-8 bytes, HMAC-SHA1 and the low 24 bits of the
+    RFC 4226 truncation; `totp_single_use` is accepted but not enforced.
   - `duress` in the result is not acted on, and a fetched `user_image` is not stored.
   - In contingency nothing is sent; `/api/simulate/identify` then decides locally
     (`/api/online/identify` only reports the mode). `server_default_response_time` is ignored. The heartbeat follows

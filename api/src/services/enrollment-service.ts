@@ -96,6 +96,8 @@ export interface EnrollmentDeps {
   notifier: Pick<MonitorNotifier, 'enrollment'>;
   /** An asynchronous face enrollment produced a template (online mode reports it). */
   onFaceTemplate?: (userId: number, template: string) => void;
+  /** Online mode: the photo of an asynchronous face enrollment (`face_create.fcgi`). */
+  onFaceImage?: (userId: number, imageBase64: string) => void;
   config: Pick<ConfigService, 'get'>;
   face: Pick<FaceService, 'analyze' | 'storePhoto'>;
   users: Pick<UserRepository, 'existingIds'>;
@@ -315,6 +317,9 @@ export class EnrollmentService {
     }
     if (!pending.sync && outcome.notification.kind === 'face_template') {
       this.deps.onFaceTemplate?.(outcome.notification.user_id, outcome.notification.face_template);
+    }
+    if (!pending.sync && outcome.notification.kind === 'user_image') {
+      this.deps.onFaceImage?.(outcome.notification.user_id, outcome.notification.user_image);
     }
     pending.settle(this.response(pending.userId, { success: true, ...outcome.response }));
     return this.state();
