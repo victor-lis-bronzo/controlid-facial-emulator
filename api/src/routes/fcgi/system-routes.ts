@@ -49,6 +49,16 @@ export function registerSystemRoutes(
     },
   );
 
+  app.get(
+    '/change_idcloud_code.fcgi',
+    { preHandler: requireSession },
+    async (_request: FastifyRequest, reply: FastifyReply) => {
+      system.changeIdCloudCode();
+      json(reply);
+      return {};
+    },
+  );
+
   // GET /reboot: no session, but only when general.url_reboot_enabled is "1".
   app.get('/reboot', async (_request: FastifyRequest, reply: FastifyReply) => {
     const { url_reboot_enabled: enabled } = await container.config.get('general', [

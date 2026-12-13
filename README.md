@@ -226,6 +226,33 @@ target and POSTs the grounded payload to it. Every inbound request and every out
 webhook (with its dispatch outcome) is recorded in the interception log
 (`/api/interception`, newest-first).
 
+### Online mode
+
+Register your server as a `devices` object, point `online_client.server_id` at it and set
+`general.online=1` (`local_identification=1` for Pro, `0` for Enterprise). Then present a
+credential from the Debug Console or the API; the server's `result` drives the screen, the doors
+and the access log.
+
+```bash
+curl -X POST localhost:8080/api/online/identify -H 'content-type: application/json' -d '{"type":"card","card_value":123456}'
+curl -X POST localhost:8080/api/online/identify -H 'content-type: application/json' -d '{"type":"user","user_id":1}'
+curl -X POST localhost:8080/api/online/user-enrolled -H 'content-type: application/json' -d '{"user_id":1}'
+```
+
+`type` is `user` (Pro only), `card`, `qrcode`, `pin`, `user_password` or `face`. In Pro mode every
+type becomes `new_user_identified`; pass `user_id` with the identified user (without it the event is
+"not identified").
+
+With `online_client.contingency_enabled=1`, `max_connection_attempts` consecutive failures put the
+device in contingency; it sends `device_is_alive.fcgi` every `alive_interval` ms until the server
+answers.
+
+### Push mode
+
+Set `push_server.push_remote_address` (and `push_request_period`, in seconds) and the device polls
+`GET /push` on it, runs the returned command (or `transactions` batch) against its own `.fcgi`
+routes and answers on `POST /result`. `POST /api/push/poll` asks immediately.
+
 ### Configuring the push target
 
 The push destination is the `monitor` block, set via `/set_configuration.fcgi`:
@@ -608,6 +635,25 @@ is called out here so you can distinguish emulated behavior from the reference:
     now honored (it was a fixed 10 s). `sip_call` and `usb_drive` have no hardware trigger
     and are fired from the control panel; no UHF, SecBox or turnstile notification exists
     on these devices.
+
+- **Online mode (Phase 5).**
+  - The emulator does not identify anyone by itself: in Pro mode the caller says which `user_id`
+    was identified (card / QR / PIN are not looked up locally yet).
+  - `identifier_id` defaults to `win0` for every credential (override with `identifier`);
+    `component_id` is `1`; the face template is the same hash-derived mock as elsewhere.
+  - No `new_biometric_image` / `new_biometric_template` (no fingerprint reader), `new_uhf_tag`,
+    `new_rex_log` or `face_create`, and the server's `session_is_valid.fcgi` is never called.
+  - `duress` in the result is not acted on, and a fetched `user_image` is not stored.
+  - In contingency nothing is sent and no local access decision is made (there is no decision
+    engine yet). `server_default_response_time` is ignored. The heartbeat follows
+    `online_client.alive_interval` (the docs' prose says "every minute").
+  - `POST /new_user_identified.fcgi` on the emulator itself (the old echo reply) is kept for
+    compatibility with earlier versions; it is not part of the device API.
+- **Push mode (Phase 5).**
+  - `push_remote_address` also accepts a URL with scheme and path, as in the iDCloud example.
+  - Commands run with a session of their own. Only `.fcgi` endpoints can be called.
+  - Idle polls are not written to the interception log, an unreachable server only once.
+  - `change_idcloud_code.fcgi` generates a random 8-digit code; nothing connects to iDCloud.
 
 ---
 

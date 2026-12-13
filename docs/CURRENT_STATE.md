@@ -79,6 +79,12 @@ Outbound webhooks (Monitor mechanism) are dispatched to a configured push target
 - `api/src/services/push-engine.ts` (PushEngine dispatch and retry logic)
 - `README.md` (Lines 151-170)
 
+### 4a. Online and Push Modes
+`OnlineClientService` sends identification events to the server registered in `devices` (`online_client.server_id`), applies its `result` and handles contingency. `PushClientService` polls `push_server.push_remote_address` and runs the commands through the app's own `.fcgi` routes. Both use the injectable `deviceHttp` client, separate from `PushEngine` because they read the answer. Control-panel triggers: `/api/online/*` and `/api/push/poll`.
+
+**Sources:**
+- `api/src/services/online-client-service.ts`, `api/src/services/push-client-service.ts`, `api/src/services/device-http.ts`
+
 ### 4b. Mocked Hardware
 `DeviceHardware` is the single owner of the emulated physical state: relays/doors (auto-close after `relayN_timeout` on the injected device clock), door sensors, GPIO inputs, the screen message, the buzzer, the HID reader (`HidReader`: keys, OIDs, last card) and the alarm. Opening a door writes the access log, and emits the `door` monitor notification when a monitor target is configured (fire-and-forget). Alarm transitions write `alarm_logs`. `DiagnosticsService` returns fixed mock output and never performs network I/O. Nothing here is persisted.
 

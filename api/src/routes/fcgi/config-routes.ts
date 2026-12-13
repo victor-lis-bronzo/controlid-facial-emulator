@@ -75,6 +75,14 @@ export function registerConfigRoutes(
         await container.operationMode.exceptionModeChanged(previousException);
       }
 
+      // Push polling and online contingency follow their configuration.
+      if ('push_server' in patch) {
+        await container.pushClient.reconfigure();
+      }
+      if ('online_client' in patch || (general !== undefined && Object.hasOwn(general, 'online'))) {
+        await container.online.configChanged();
+      }
+
       // Audit trail: names only, never values (some are credentials).
       const changed = Object.entries(patch).flatMap(([module, values]) =>
         Object.keys(values as Record<string, unknown>).map((key) => `${module}.${key}`),

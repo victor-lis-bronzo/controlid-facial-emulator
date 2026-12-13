@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useFcgi } from '../hooks/useFcgi.ts';
+import { OnlineIdentifyPanel } from './OnlineIdentifyPanel.tsx';
 
 interface IdentityRecord {
   id: number;
@@ -245,6 +246,8 @@ export function DebugConsolePage() {
           </div>
         )}
       </div>
+
+      <OnlineIdentifyPanel userId={selectedIdentityId} onSent={() => void loadInterceptionLog()} />
 
       {/* Interception Log panel */}
       <div className="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-sm">

@@ -355,4 +355,32 @@ describe('Debug Console (Simulate + Interception Log)', () => {
       expect(screen.getByText('Erro interno')).toBeInTheDocument();
     });
   });
+
+  it('presents a credential to the online device and shows what the server answered', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const urlString = String(url);
+      if (urlString.includes('/api/identities')) return ok(200, IDENTITIES);
+      if (urlString.includes('/api/interception')) return ok(200, []);
+      if (urlString.includes('/api/online/identify')) {
+        return ok(200, {
+          mode: 'enterprise',
+          success: true,
+          operation_mode: 'DEFAULT',
+          applied: { event: 7, message: 'Welcome', actions: [{ action: 'door', status: 'executed' }] },
+        });
+      }
+      return ok(404, {});
+    });
+
+    renderDebugConsolePage();
+
+    await userEvent.type(screen.getByLabelText('Número do cartão'), '123');
+    await userEvent.click(screen.getByRole('button', { name: /enviar identificação/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Evento 7 · Welcome · door ✓/)).toBeInTheDocument();
+    });
+    const call = fetchSpy.mock.calls.find(([url]) => String(url).includes('/api/online/identify'));
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ type: 'card', card_value: '123' });
+  });
 });
