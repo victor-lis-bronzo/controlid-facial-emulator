@@ -14,8 +14,8 @@ server {
         return 301 /admin/;
     }
 
-    # Proxy .fcgi requests to the API container (resolving CORS via Agnosticism)
-    location ~ \.fcgi$ {
+    # Proxy device (.fcgi) and control-panel (/api/) requests to the API container
+    location ~ (\.fcgi$|^/api/) {
         proxy_pass ${API_HOST};
         
         proxy_set_header Host $host;
