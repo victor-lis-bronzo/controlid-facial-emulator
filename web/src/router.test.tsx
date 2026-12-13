@@ -57,10 +57,10 @@ describe('AppRouter (WebGUI Foundation)', () => {
     expect(await screen.findByRole('heading', { name: /dashboard/i })).toBeInTheDocument();
   });
 
-  it('redirects /debug to /admin/login when unauthenticated', async () => {
+  it('redirects /admin/debug to /admin/login when unauthenticated', async () => {
     render(
       <AuthProvider>
-        <MemoryRouter initialEntries={['/debug']}>
+        <MemoryRouter initialEntries={['/admin/debug']}>
           <AppRouter />
         </MemoryRouter>
       </AuthProvider>
@@ -70,11 +70,11 @@ describe('AppRouter (WebGUI Foundation)', () => {
     });
   });
 
-  it('renders the Debug Console on /debug when authenticated', async () => {
+  it('renders the Debug Console on /admin/debug when authenticated', async () => {
     localStorage.setItem('controlid_session', 'test-session');
     render(
       <AuthProvider>
-        <MemoryRouter initialEntries={['/debug']}>
+        <MemoryRouter initialEntries={['/admin/debug']}>
           <AppRouter />
         </MemoryRouter>
       </AuthProvider>

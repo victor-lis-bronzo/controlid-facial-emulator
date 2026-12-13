@@ -55,6 +55,12 @@ export interface AccessLogEntry {
   card_value?: string;
   /** Log type id (defaults to "-1"). */
   log_type_id?: string;
+  qrcode_value?: string;
+  pin_value?: string;
+  /** Face recognition confidence, 0..1800. */
+  confidence?: number;
+  /** 1 = wearing a mask. */
+  mask?: number;
 }
 
 /**
@@ -196,8 +202,15 @@ export class UserRepository {
       card_value: entry.card_value ?? '0',
       log_type_id: entry.log_type_id ?? '-1',
     };
+    const identification = {
+      qrcode_value: entry.qrcode_value,
+      pin_value: entry.pin_value,
+      confidence: entry.confidence,
+      mask: entry.mask,
+    };
+    const present = Object.fromEntries(Object.entries(identification).filter(([, v]) => v !== undefined));
 
-    const { ids } = await this.store.create('access_logs', [values]);
+    const { ids } = await this.store.create('access_logs', [{ ...values, ...present }]);
     const id = ids[0];
 
     // Granted access refreshes the documented `users.last_access` timestamp.

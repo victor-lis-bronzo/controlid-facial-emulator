@@ -85,6 +85,12 @@ Outbound webhooks (Monitor mechanism) are dispatched to a configured push target
 **Sources:**
 - `api/src/services/online-client-service.ts`, `api/src/services/push-client-service.ts`, `api/src/services/device-http.ts`
 
+### 4c. Access Decision Engine
+Pure modules in `api/src/services/access-decision/` (credential resolution, rule and time evaluation, special cases); `AccessControlService` loads the objects and applies the effects (access log, matching rules, portal actions, screen, alarm), or forwards to the online server. Entry point: `POST /api/simulate/identify`.
+
+**Sources:**
+- `api/src/services/access-decision/`, `api/src/services/access-control-service.ts`
+
 ### 4b. Mocked Hardware
 `DeviceHardware` is the single owner of the emulated physical state: relays/doors (auto-close after `relayN_timeout` on the injected device clock), door sensors, GPIO inputs, the screen message, the buzzer, the HID reader (`HidReader`: keys, OIDs, last card) and the alarm. Opening a door writes the access log, and emits the `door` monitor notification when a monitor target is configured (fire-and-forget). Alarm transitions write `alarm_logs`. `DiagnosticsService` returns fixed mock output and never performs network I/O. Nothing here is persisted.
 

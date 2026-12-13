@@ -191,6 +191,12 @@ export class FaceService {
     return new Map(this.deps.templates.all().map((row) => [row.userId, row.template]));
   }
 
+  /** 1:N recognition of the face in `image`: the best stored template above the threshold. */
+  recognize(image: Buffer): { userId: number; score: number } | null {
+    const found = this.findMatch(deriveFaceTemplate(image), this.loadIndex());
+    return found === null ? null : { userId: found.match_user_id, score: found.match_score };
+  }
+
   /** The match info of a template against the stored ones (other than `exceptUser`), or `null`. */
   private findMatch(
     template: Buffer,

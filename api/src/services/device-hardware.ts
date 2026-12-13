@@ -776,7 +776,7 @@ export class DeviceHardware {
    */
   async triggerAlarm(
     cause: number,
-    options: { userId?: number; doorId?: number } = {},
+    options: { userId?: number; doorId?: number; accessLogId?: number } = {},
   ): Promise<{ triggered: boolean; reason?: string }> {
     if (!Number.isInteger(cause) || cause < 1 || cause > ALARM_CAUSES.panicPin) {
       throw new ValidationError(
@@ -812,7 +812,7 @@ export class DeviceHardware {
 
   private async raiseAlarm(
     cause: number,
-    options: { userId?: number; doorId?: number },
+    options: { userId?: number; doorId?: number; accessLogId?: number },
   ): Promise<void> {
     if (this.alarm.active) {
       return;
@@ -825,7 +825,7 @@ export class DeviceHardware {
   private async writeAlarmLog(
     event: 1 | 2,
     cause: number,
-    options: { userId?: number; doorId?: number },
+    options: { userId?: number; doorId?: number; accessLogId?: number },
   ): Promise<void> {
     await this.deps.objects.create('alarm_logs', [
       {
@@ -833,7 +833,7 @@ export class DeviceHardware {
         cause,
         user_id: options.userId ?? 0,
         time: Math.floor(this.deps.now() / 1000),
-        access_log_id: 0,
+        access_log_id: options.accessLogId ?? 0,
         door_id: options.doorId ?? 0,
       },
     ]);

@@ -25,6 +25,7 @@ const SENSITIVE_PATHS = new Set([
   '/request_redirect.fcgi',
   '/user_hash_password.fcgi',
   '/api/online/identify',
+  '/api/simulate/identify',
 ]);
 
 /** Configuration modules whose secret-like keys are scrubbed in `set_configuration`. */

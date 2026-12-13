@@ -356,17 +356,23 @@ describe('Debug Console (Simulate + Interception Log)', () => {
     });
   });
 
-  it('presents a credential to the online device and shows what the server answered', async () => {
+  it('presents a credential and shows the decision, the rules and the access log', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
       const urlString = String(url);
       if (urlString.includes('/api/identities')) return ok(200, IDENTITIES);
       if (urlString.includes('/api/interception')) return ok(200, []);
-      if (urlString.includes('/api/online/identify')) {
+      if (urlString.includes('/api/admin/portals')) return ok(200, [{ id: 3, name: 'Entrada' }]);
+      if (urlString.includes('/api/simulate/identify')) {
         return ok(200, {
-          mode: 'enterprise',
-          success: true,
+          source: 'local',
           operation_mode: 'DEFAULT',
-          applied: { event: 7, message: 'Welcome', actions: [{ action: 'door', status: 'executed' }] },
+          event: 7,
+          reason: 'allow_rule',
+          user: { id: 1, name: 'Ana Souza' },
+          access_log_id: 12,
+          rule_ids: [5],
+          doors: [1],
+          trace: [{ rule_id: 5, name: 'Horário comercial', type: 1, via: ['group'], active: true, time_zones: [{ id: 2, active: true }] }],
         });
       }
       return ok(404, {});
@@ -374,13 +380,20 @@ describe('Debug Console (Simulate + Interception Log)', () => {
 
     renderDebugConsolePage();
 
+    await screen.findByRole('option', { name: 'Entrada' });
     await userEvent.type(screen.getByLabelText('Número do cartão'), '123');
-    await userEvent.click(screen.getByRole('button', { name: /enviar identificação/i }));
+    await userEvent.click(screen.getByRole('button', { name: /apresentar credencial/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Evento 7 · Welcome · door ✓/)).toBeInTheDocument();
+      expect(screen.getByText(/Evento 7 · Acesso concedido/)).toBeInTheDocument();
     });
-    const call = fetchSpy.mock.calls.find(([url]) => String(url).includes('/api/online/identify'));
-    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ type: 'card', card_value: '123' });
+    expect(screen.getByRole('list', { name: 'Regras avaliadas' })).toHaveTextContent(
+      'Horário comercial (permissão, via grupo): ativa · horário 2 ✓ · decidiu',
+    );
+    expect(screen.getByText(/Access log #12 · porta 1 aberta/)).toBeInTheDocument();
+    // The manual override stays.
+    expect(screen.getByRole('button', { name: /simular acesso negado/i })).toBeEnabled();
+    const call = fetchSpy.mock.calls.find(([url]) => String(url).includes('/api/simulate/identify'));
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ type: 'card', portal_id: 3, card_value: '123' });
   });
 });

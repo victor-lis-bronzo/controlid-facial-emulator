@@ -4,6 +4,7 @@
  * routes do NOT require an emulator `.fcgi` session (Req 7.x).
  *
  *   - `GET  /api/identities`          → `UserRepository.list()`        (Req 7.3)
+ *   - `POST /api/simulate/identify`   `{ type, portal_id?, ... }` → the access decision
  *   - `POST /api/simulate/authorized` `{ userId }` → PushOutcome; `400` naming
  *     the missing identity when `userId` is absent (Req 6.1, 6.6)
  *   - `POST /api/simulate/denied`     → PushOutcome                    (Req 6.2)
@@ -18,6 +19,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Container } from '../../composition/container.js';
 import type { PushOutcome, UserRecord } from '../../shared/index.js';
 import { BadRequestError } from '../errors.js';
+import { bodyOf } from '../fcgi/face-routes.js';
 
 export function registerControlPanelRoutes(
   app: FastifyInstance,
@@ -30,6 +32,12 @@ export function registerControlPanelRoutes(
       reply.type('application/json');
       return identities;
     },
+  );
+
+  // Present a credential and let the device decide (#136); the routes below
+  // keep forcing an outcome.
+  app.post('/api/simulate/identify', async (request) =>
+    container.accessControl.present(bodyOf(request)),
   );
 
   app.post(
