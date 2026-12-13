@@ -205,6 +205,17 @@ function pathOf(request: FastifyRequest): string {
 }
 
 /**
+ * Integer literals beyond 2^53 lose precision in `JSON.parse` (`cards.value` is an
+ * unsigned int64). They are turned into strings first, which the object API already
+ * accepts for integer fields and returns as strings anyway.
+ */
+export function quoteUnsafeIntegers(json: string): string {
+  return json.replace(/"(?:[^"\\]|\\.)*"|(?<![\d.eE+-])-?\d{16,}(?![\d.eE])/g, (token) =>
+    token.startsWith('"') || Number.isSafeInteger(Number(token)) ? token : `"${token}"`,
+  );
+}
+
+/**
  * Build and configure the Fastify app. Registers parsers, the interception tap,
  * all routes, the SPA, and the error handlers. Does not listen.
  */
@@ -221,6 +232,7 @@ export async function buildApp(
     container.enrollment.dispose();
     container.online.dispose();
     container.pushClient.dispose();
+    container.heartbeat.dispose();
     container.accessControl.dispose();
   });
 
@@ -246,7 +258,7 @@ export async function buildApp(
         return;
       }
       try {
-        done(null, JSON.parse(trimmed));
+        done(null, JSON.parse(quoteUnsafeIntegers(trimmed)));
       } catch {
         const err = new Error('Request body is not valid JSON.') as Error & {
           statusCode?: number;
@@ -398,5 +410,6 @@ export async function buildApp(
   await app.ready();
   // A persisted `push_server` starts polling at boot.
   await container.pushClient.reconfigure();
+  await container.heartbeat.reconfigure();
   return app;
 }

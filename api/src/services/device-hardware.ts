@@ -34,6 +34,8 @@ import { HidReader } from './hid-reader.js';
 import type { MonitorNotifier } from './monitor-notifier.js';
 
 /** Highest relay / door number the configuration documents (`relayN`, N = 1..4). */
+/** Fixed id of the SecBox built into the device. */
+const DEFAULT_SEC_BOX_ID = 65793;
 const MAX_DOORS = 4;
 
 /** `reason` of an opening: 0 unknown, 1 authorized, 2 REX button, 3 web command. */
@@ -333,6 +335,14 @@ export class DeviceHardware {
       .filter(({ id, row }) => Number.isSafeInteger(id) && row.enabled !== '0' && row.enabled !== 'false');
   }
 
+  /**
+   * The SecBox every device ships with (id 65793, the fixed hardware id) is usable
+   * until the integrator creates or edits its row; a stored row (even a disabled one) wins.
+   */
+  private async isImplicitSecBox(id: number): Promise<boolean> {
+    return id === DEFAULT_SEC_BOX_ID && (await this.deps.objects.load('sec_boxs', { id: String(id) })).length === 0;
+  }
+
   /** `doors_state.fcgi`; `null` when the device has neither relays nor SecBoxes. */
   async doorsState(): Promise<{
     doors?: { id: number; open: boolean }[];
@@ -402,7 +412,7 @@ export class DeviceHardware {
         }
         case 'sec_box': {
           const id = requiredInt(params, 'id', 1, Number.MAX_SAFE_INTEGER);
-          if (!secBoxes.some((box) => box.id === id)) {
+          if (!secBoxes.some((box) => box.id === id) && !(await this.isImplicitSecBox(id))) {
             throw new ValidationError(`SecBox ${String(id)} not found.`, 'id');
           }
           parsed.push({ kind: 'sec_box', id, reason: optionalReason(params) });

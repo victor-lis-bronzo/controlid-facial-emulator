@@ -187,7 +187,7 @@ from the Control-iD compatibility surface above.
 | `/api/identities`             | GET    | List selectable identities for the authorized-access picker  |
 | `/api/simulate/authorized`    | POST   | Simulate an authorized access for a selected identity        |
 | `/api/simulate/denied`        | POST   | Simulate a denied access                                     |
-| `/api/simulate/keep-alive`    | POST   | Force a device keep-alive event                              |
+| `/api/simulate/keep-alive`    | POST   | Force a device keep-alive event now (standalone mode also sends one every `alive_interval`) |
 | `/api/interception`           | GET    | Read the interception log (newest-first; `?limit=<n>`)       |
 | `/api/hardware/state`         | GET    | Snapshot of the mocked hardware: doors, GPIO, screen, buzzer, alarm, HID |
 | `/api/hardware/door-sensor`   | POST   | `{ door, open }`: move a door sensor                         |
@@ -476,7 +476,8 @@ is called out here so you can distinguish emulated behavior from the reference:
   removed.
 - **Configuration catalog defaults.** Each catalog parameter is marked `doc` (default taken
   from the documentation) or `mock` (the docs state none; a plausible value is used).
-  `monitor.path` defaults to `''` (the docs example says `api/notifications`) and
+  `monitor.path` defaults to the documented `api/notifications` (so hostname + port alone enable the
+  Monitor; an explicitly empty path still disables it) and
   `monitor.request_timeout` keeps its legacy string form. Integer values are accepted as
   numbers or numeric strings and stored normalized (the `monitor` module stays strict).
   Cross-parameter constraints (e.g. the `rfid` 40-bit rule, a single HID format) are not
@@ -564,6 +565,10 @@ is called out here so you can distinguish emulated behavior from the reference:
     clock; opening again extends it; `relayN_auto_close` closes it when the injected door
     sensor opens. The response is empty unless network interlocking rules are enabled, in
     which case every `sec_box` action answers `allowed` (there is no remote-door state).
+  - **Default SecBox.** `sec_box` actions on id `65793` (the fixed hardware id, what integrations send
+    to open the door) work on a fresh emulator without creating the `sec_boxs` row (3000 ms
+    open time). A stored row with that id, even a disabled one, takes over. The docs do not say
+    whether the physical device ships the row, so `load_objects sec_boxs` still starts empty.
   - **SecBox ids above 2^53-1 are not supported.** The official examples show ids such as
     `122641794705017745`, which a JSON number cannot represent exactly; the emulator only
     accepts ids up to 9007199254740991 in `execute_actions` and reports them as plain numbers.
@@ -573,8 +578,9 @@ is called out here so you can distinguish emulated behavior from the reference:
     (HTTP 500).
   - **`door` notification.** `POST <monitor>/door` is sent when a monitor target is configured
     and the reported door state changes (open, and the auto-close), not awaited by the
-    request; nothing is logged without a target. `access_event_id` and the iDAccess `event`
-    object are never included, and the `secbox` notification is not sent (Monitor phase).
+    request; nothing is logged without a target. `access_event_id` is included only with
+    `monitor.inform_access_event_id=1` for a door change tied to an access event; the iDAccess
+    `event` object is never included, and the `secbox` notification is not sent (Monitor phase).
   - **GPIO / IO.** The pin map is a mock: 0 tamper, 1 SIP button (iDFace) or expansion input 1
     (Max; 2-3 for the other expansions, enabled by `gpio_extN_mode`), 4-7 relays 1-4, 8
     speaker. `pin` names, `pullup`, `activation_mode` (1) and `debounce_ms` (50) are fixed;
@@ -676,6 +682,41 @@ is called out here so you can distinguish emulated behavior from the reference:
   - Commands run with a session of their own. Only `.fcgi` endpoints can be called.
   - Idle polls are not written to the interception log, an unreachable server only once.
   - `change_idcloud_code.fcgi` generates a random 8-digit code; nothing connects to iDCloud.
+
+- **Object API validation and consistency.** The docs list valid values but no error texts, so
+  every error carries a descriptive `error-description` (always a 400, never a 500).
+  - Values are checked: integer / boolean / int64 fields reject non-integers and non-numeric
+    strings (`"abc"`, `1.5`), `cards.value` is an unsigned int64 (0 to 2^64-1), enum and flag
+    fields accept only the documented values (`access_rules.type` 0-1, `groups.identification_mode`
+    0-2, time span day / holiday flags 0-1) and a time span must not end before it starts.
+  - Integer literals beyond 2^53 in a JSON request body are read exactly (as strings), so
+    `cards.value` round-trips unchanged; they are returned as strings, like every object field.
+  - `create_objects` is all or nothing (like `create_or_modify_objects`) and requires the same
+    fields in every record. The docs do not define either; a reference-device capture could differ.
+  - `where` with `null` matches NULL rows (`IS NULL` / `IS NOT NULL` with `=` / `!=`); a list of
+    values (`{"id":[1,2]}`) reads as `IN`. An unset `users.password` reads as `""`.
+  - Cascade: deleting a user also deletes its `user_groups` and `user_access_rules`; a `groups`,
+    `time_zones` or `portals` row that is still referenced is refused. Constraint errors name the
+    failed constraint (`UNIQUE constraint failed: cards.value`).
+  - `load_objects` `fields` accepts `{"object","field"}` entries of another object when the loaded
+    object carries its `<singular>_id` field (`time_spans` + `time_zones`). The answer holds one
+    array per object, aligned row by row (`LEFT` join: `{}` when nothing matches; `INNER` drops
+    such rows). The docs do not show the response shape; this is the emulator's reading. Where /
+    order by another object stays unsupported.
+  - `user_set_image_list` accepts a body for images of up to 2 MB once base64-encoded (about
+    2.8 MB of JSON); larger bodies answer `413`.
+- **Monitor and Push gaps.**
+  - Standalone mode sends `device_is_alive` every `monitor.alive_interval` ms (default 30000, applied
+    at once when changed) while a Monitor target is set and `general.online` is off.
+  - `set_configuration` always answers `{}` (the docs say an object with the modified parameters
+    without showing one). `monitor.infer` is accepted and ignored (the device would adopt the
+    last server that contacted it). The `/template`, `/fingerprint`, `/tag` and `/catra_event`
+    notifications are never emitted (nor `secbox`). The Monitor always uses `http://`; there is no
+    https support.
+  - A single Push command reports `response` as a JSON string, like the `transactions` branch and
+    the docs' field table (the docs' example shows an object, but consumers parse the string).
+  - Errors for an unknown endpoint never echo the query string, so the session token is not leaked
+    (also not into the Push `error` field).
 
 - **Access decision engine (Phase 6).**
   - No portal is created for you: a rule opens a door only when linked to a portal (the real

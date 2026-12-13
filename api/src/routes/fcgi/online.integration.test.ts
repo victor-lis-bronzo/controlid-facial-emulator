@@ -336,7 +336,7 @@ describe('Push mode (#130)', () => {
     const { body } = await h.post('/api/push/poll');
     expect(body).toMatchObject({ status: 'executed', commands: 1, reported: true });
     expect(h.sent[1]?.url).toBe('http://push.test:9000/result?deviceId=478435');
-    expect(results()).toEqual({ uuid: body.uuid, endpoint: 'load_objects', response: { users: [] } });
+    expect(results()).toEqual({ uuid: body.uuid, endpoint: 'load_objects', response: JSON.stringify({ users: [] }) });
   });
 
   it('reports errors, and refuses paths outside the .fcgi routes', async () => {

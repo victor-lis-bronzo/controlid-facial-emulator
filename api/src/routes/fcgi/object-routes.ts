@@ -174,10 +174,14 @@ export async function registerObjectRoutes(
       const options: LoadOptions = {};
       const fields = optionalArray(body, 'fields');
       if (fields !== undefined) {
-        if (!fields.every((f): f is string => typeof f === 'string')) {
-          throw new BadRequestError("Field 'fields' must be an array of strings.");
+        const isRef = (f: unknown): boolean =>
+          typeof f === 'string' ||
+          (f !== null && typeof f === 'object' && typeof (f as { field?: unknown }).field === 'string' &&
+            ['string', 'undefined'].includes(typeof (f as { object?: unknown }).object));
+        if (!fields.every(isRef)) {
+          throw new BadRequestError("Field 'fields' must be an array of strings or {object, field} entries.");
         }
-        options.fields = fields;
+        options.fields = fields as LoadOptions['fields'];
       }
       const limit = optionalCount(body, 'limit');
       if (limit !== undefined) {
@@ -199,10 +203,11 @@ export async function registerObjectRoutes(
         options.join = String(body.join);
       }
       // Unrecognized filter keys throw a repo ValidationError → 400 (Req 4.5).
-      const rows = await container.objectStore.load(object, where, options);
+      const result = await container.objectStore.loadWithJoins(object, where, options);
       reply.type('application/json');
-      // Keyed by object name; empty collection when none match (Req 4.2).
-      return { [object]: rows };
+      // Keyed by object name; empty collection when none match (Req 4.2). Joined objects
+      // read through `fields` get their own array, aligned with the rows.
+      return result;
     },
   );
 

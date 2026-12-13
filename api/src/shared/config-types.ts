@@ -78,7 +78,7 @@ export const DEFAULT_MONITOR_CONFIG: MonitorConfig = {
   request_timeout: '5000',
   hostname: '',
   port: '',
-  path: '',
+  path: 'api/notifications',
   alive_interval: 30000,
   enable_photo_upload: 0,
   infer: 0,

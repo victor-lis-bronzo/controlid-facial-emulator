@@ -624,19 +624,19 @@ describe('Admin Access Logs (Req 8)', () => {
     await h.container.users.appendAccessLog({
       time: '1000',
       event: '7',
-      device_id: 'dev',
+      device_id: '1',
       user_id: '11',
     });
     await h.container.users.appendAccessLog({
       time: '2000',
       event: '6',
-      device_id: 'dev',
+      device_id: '1',
       user_id: '22',
     });
     await h.container.users.appendAccessLog({
       time: '3000',
       event: '7',
-      device_id: 'dev',
+      device_id: '1',
       user_id: '11',
     });
   }
@@ -701,7 +701,7 @@ describe('Admin Access Logs (Req 8)', () => {
     await h.container.users.appendAccessLog({
       time: String(Math.floor(Date.parse('2020-06-15T12:00:00Z') / 1000)),
       event: '7',
-      device_id: 'dev',
+      device_id: '1',
       user_id: '5',
     });
     const response = await h.app.inject({
@@ -739,7 +739,7 @@ describe('Admin Dashboard (Req 9)', () => {
       payload: { registration: 'reg-dash', name: 'Dash User' },
       headers: { 'content-type': 'application/json' },
     });
-    await h.container.users.appendAccessLog({ event: '7', device_id: 'dev', user_id: '1' });
+    await h.container.users.appendAccessLog({ event: '7', device_id: '1', user_id: '1' });
 
     const response = await h.app.inject({ method: 'GET', url: '/api/admin/dashboard' });
     const body = response.json() as {

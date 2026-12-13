@@ -56,6 +56,7 @@ import { ExportService } from '../services/export-service.js';
 import { OemService } from '../services/oem-service.js';
 import { DeviceHardware, defaultSchedule, type Schedule } from '../services/device-hardware.js';
 import { DiagnosticsService } from '../services/diagnostics-service.js';
+import { MonitorHeartbeat } from '../services/monitor-heartbeat.js';
 import { OnlineClientService } from '../services/online-client-service.js';
 import { PushClientService } from '../services/push-client-service.js';
 import { defaultDeviceHttp, type DeviceHttpFn } from '../services/device-http.js';
@@ -93,6 +94,8 @@ export interface BuildContainerOverrides {
   photoStorage?: PhotoStorage;
   /** Injected timer for the mocked hardware's real-time effects (relay auto-close notification). */
   hardwareSchedule?: Schedule;
+  /** Injected timer for the standalone `device_is_alive` heartbeat (real by default). */
+  heartbeatSchedule?: Schedule;
 }
 
 /**
@@ -135,6 +138,8 @@ export interface Container {
   readonly operationMode: OperationModeService;
   /** Online mode: identification events to the server and contingency. */
   readonly online: OnlineClientService;
+  /** Periodic `device_is_alive` of standalone mode. */
+  readonly heartbeat: MonitorHeartbeat;
   /** Push mode: polls a server for commands. */
   readonly pushClient: PushClientService;
   /** A presented credential: local access decision, or the online server's. */
@@ -290,6 +295,13 @@ export function buildContainer(
     deviceModel: resolved.deviceModel,
     now: clock.now,
   });
+  const heartbeat = new MonitorHeartbeat({
+    config,
+    push: pushEngine,
+    schedule: overrides.heartbeatSchedule ?? defaultSchedule,
+    deviceId: resolved.deviceId,
+    now: clock.now,
+  });
   const pushClient = new PushClientService({
     config,
     sessions,
@@ -391,6 +403,7 @@ export function buildContainer(
     notifier,
     operationMode,
     online,
+    heartbeat,
     pushClient,
     accessControl,
     camera,

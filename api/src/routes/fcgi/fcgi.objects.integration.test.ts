@@ -206,7 +206,7 @@ describe('users documented fields', () => {
           panic_password: 'pp',
           panic_salt: 'ps',
         },
-        { registration: '2', name: 'Regular' },
+        { registration: '2', name: 'Regular', user_type_id: null, begin_time: 0, end_time: 0, expires: 0, last_access: 0, image_timestamp: 0, panic_password: '', panic_salt: '' },
       ],
     });
     const all = (await post('/load_objects.fcgi', { object: 'users', order: ['id'] })).body

@@ -406,7 +406,7 @@ const MONITOR: ParamSpec[] = [
   monitor.str('request_timeout', '5000', { strict: true, maxLength: MAX_STRING }),
   monitor.str('hostname', '', { strict: true, maxLength: MAX_STRING }),
   monitor.str('port', '', { strict: true, check: checkMonitorPort }),
-  monitor.str('path', '', { strict: true, maxLength: MAX_STRING }),
+  monitor.str('path', 'api/notifications', { strict: true, maxLength: MAX_STRING }),
   monitor.int('alive_interval', 30000, { strict: true, min: 1 }),
   monitor.flag('enable_photo_upload', 0, { strict: true }),
   monitor.flag('infer', 0),

@@ -39,6 +39,8 @@ import {
   gt,
   gte,
   inArray,
+  isNotNull,
+  isNull,
   like,
   lt,
   lte,
@@ -119,8 +121,8 @@ interface Condition {
 
 /** Optional `load_objects.fcgi` parameters other than `where`. */
 export interface LoadOptions {
-  /** Wire columns to return; all columns when omitted. */
-  fields?: string[];
+  /** Wire columns to return; all columns when omitted. `{ object, field }` entries read a joined object. */
+  fields?: (string | { object?: string; field: string })[];
   /** Maximum number of records. */
   limit?: number;
   /** Records to skip; ignored unless `limit` is set (per the docs). */
@@ -147,6 +149,32 @@ export interface CreateResult {
 export interface ChangesResult {
   /** The number of rows affected. */
   changes: number;
+}
+
+/** Valid values of the enum / flag fields whose value sets the docs list. */
+const ENUM_VALUES: Record<string, Record<string, readonly number[]>> = {
+  access_rules: { type: [0, 1] },
+  groups: { identification_mode: [0, 1, 2] },
+  time_spans: Object.fromEntries(
+    ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'hol1', 'hol2', 'hol3'].map((d) => [d, [0, 1]]),
+  ),
+  holidays: { hol1: [0, 1], hol2: [0, 1], hol3: [0, 1], repeats: [0, 1] },
+};
+
+/** Largest unsigned int64: the range of `cards.value`. */
+const UINT64_MAX = (1n << 64n) - 1n;
+/** Unsigned int64 fields (docs: "unsigned int 64"). */
+const UNSIGNED_FIELDS = new Set(['cards.value']);
+const INTEGER_TEXT = /^[+-]?\d+$/;
+
+/** The failed constraint of a SQLite error ("UNIQUE constraint failed: cards.value"), when it names one. */
+function constraintDetail(error: unknown): string {
+  const message = error instanceof Error ? error.message : '';
+  const match = /(UNIQUE|NOT NULL|FOREIGN KEY|CHECK|PRIMARY KEY) constraint failed(?:: ([\w., ]+))?/i.exec(message);
+  if (match === null) {
+    return '';
+  }
+  return ` (${match[1].toUpperCase()} constraint failed${match[2] === undefined ? '' : `: ${match[2]}`})`;
 }
 
 function isConstraintError(error: unknown): boolean {
@@ -258,6 +286,9 @@ export class ObjectStore {
           }
           out.push({ field, op: normalized, value });
         }
+      } else if (Array.isArray(spec)) {
+        // A list of values reads as `IN`, like the explicit `{ "IN": [...] }` form.
+        out.push({ field, op: 'IN', value: spec });
       } else {
         out.push({ field, op: '=', value: spec });
       }
@@ -344,12 +375,12 @@ export class ObjectStore {
     switch (cond.op) {
       case '=':
       case '==':
-        return eq(col.column, value());
+        return cond.value === null ? isNull(col.column) : eq(col.column, value());
       case 'LIKE':
         return like(col.column, String(cond.value));
       case '!=':
       case '<>':
-        return ne(col.column, value());
+        return cond.value === null ? isNotNull(col.column) : ne(col.column, value());
       case 'NOT LIKE':
         return notLike(col.column, String(cond.value));
       case '>':
@@ -384,15 +415,79 @@ export class ObjectStore {
    * insert/update object keyed by the schema JS property (camelCase).
    */
   private toSchemaValues(
+    object: string,
     resolved: Record<string, ColumnDefinition>,
     values: Record<string, unknown>,
   ): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(values)) {
       const def = resolved[key];
-      out[def.schemaKey] = this.toColumnValue(def, value);
+      out[def.schemaKey] = this.writeValue(object, key, def, value);
     }
     return out;
+  }
+
+  /**
+   * Check a value written to a field (create/modify/upsert) against the documented
+   * type and value set, then convert it to the storage type. A bad value is a
+   * {@link ValidationError} (400), never a database error.
+   */
+  private writeValue(object: string, wire: string, def: ColumnDefinition, value: unknown): unknown {
+    if (value === null || value === undefined || def.blob) {
+      return this.toColumnValue(def, value);
+    }
+    const documented = Object.hasOwn(DOCUMENTED_OBJECTS, object) ? DOCUMENTED_OBJECTS[object]?.[wire]?.type : undefined;
+    const fail = (what: string): never => {
+      throw new ValidationError(`Field '${wire}' of '${object}' must be ${what}.`, wire);
+    };
+    const isInteger = def.numeric || documented === 'i' || documented === 'l' || documented === 'b';
+    if (!isInteger) {
+      if (typeof value === 'object') {
+        return fail('a string');
+      }
+      return typeof value === 'string' ? value : String(value);
+    }
+    let digits: string;
+    if (typeof value === 'boolean') {
+      digits = value ? '1' : '0';
+    } else if (typeof value === 'number') {
+      if (!Number.isSafeInteger(value)) {
+        return fail('an integer');
+      }
+      digits = String(value);
+    } else if (typeof value === 'string' && INTEGER_TEXT.test(value.trim())) {
+      digits = value.trim().replace(/^\+/, '');
+    } else {
+      return fail('an integer');
+    }
+    const big = BigInt(digits);
+    if (UNSIGNED_FIELDS.has(`${object}.${wire}`)) {
+      if (big < 0n || big > UINT64_MAX) {
+        return fail('an unsigned 64-bit integer');
+      }
+    } else if (big > 9223372036854775807n || big < -9223372036854775808n) {
+      return fail('a 64-bit integer');
+    }
+    const allowed = Object.hasOwn(ENUM_VALUES, object) ? ENUM_VALUES[object]?.[wire] : undefined;
+    if (allowed !== undefined && !allowed.includes(Number(big))) {
+      return fail(`one of ${allowed.join(', ')}`);
+    }
+    if (def.numeric) {
+      return Number(big);
+    }
+    return big.toString();
+  }
+
+  /** Cross-field rules of one record: a time span must not end before it starts. */
+  private checkRecord(object: string, value: Record<string, unknown>): void {
+    if (object !== 'time_spans') {
+      return;
+    }
+    const start = Number(value.start);
+    const end = Number(value.end);
+    if (value.start !== null && value.start !== undefined && value.end !== null && value.end !== undefined && Number.isFinite(start) && Number.isFinite(end) && end < start) {
+      throw new ValidationError(`Field 'end' of '${object}' must not be lower than 'start'.`, 'end');
+    }
   }
 
   /**
@@ -409,7 +504,9 @@ export class ObjectStore {
     for (const wireKey of fields ?? Object.keys(def.columns)) {
       const colDef = def.columns[wireKey];
       const value = row[colDef.schemaKey];
-      if (value === null || value === undefined) {
+      if ((value === null || value === undefined) && def === OBJECT_REGISTRY.users && wireKey === 'password') {
+        out[wireKey] = ''; // docs: an unset password reads as an empty string
+      } else if (value === null || value === undefined) {
         out[wireKey] = value;
       } else if (Buffer.isBuffer(value)) {
         out[wireKey] = value.toString('base64');
@@ -446,7 +543,8 @@ export class ObjectStore {
     value: Record<string, unknown>,
   ): number {
     const resolved = this.resolveColumns(def, value, 'value');
-    const insertValues = this.toSchemaValues(resolved, value);
+    this.checkRecord(object, value);
+    const insertValues = this.toSchemaValues(object, resolved, value);
     try {
       const result = this.db
         // Drizzle's generic insert type cannot be expressed over the dynamic
@@ -459,7 +557,7 @@ export class ObjectStore {
     } catch (error) {
       if (isConstraintError(error)) {
         throw new ValidationError(
-          `Duplicate or invalid ${object} entry: ${JSON.stringify(value)}`,
+          `Duplicate or invalid ${object} entry${constraintDetail(error)}: ${JSON.stringify(value)}`,
           object,
         );
       }
@@ -525,10 +623,18 @@ export class ObjectStore {
     values: Record<string, unknown>[],
   ): Promise<CreateResult> {
     const def = this.writableDefinition(object);
-    const ids: number[] = [];
+    // Docs: every record of a batch carries the same fields.
+    const shape = (value: Record<string, unknown>): string => Object.keys(value).sort().join(',');
     for (const value of values) {
-      ids.push(this.insertOne(def, object, value));
+      if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+        throw new ValidationError("Field 'values' must be an array of records.", 'values');
+      }
     }
+    if (values.length > 1 && values.some((v) => shape(v) !== shape(values[0]))) {
+      throw new ValidationError('All records of create_objects must have the same fields.', 'values');
+    }
+    // All or nothing: a failing record leaves none of the batch behind.
+    const ids = this.db.$client.transaction(() => values.map((value) => this.insertOne(def, object, value)))();
     if (await this.isWatched(object)) {
       await this.report(object, 'inserted', ids);
     }
@@ -555,7 +661,15 @@ export class ObjectStore {
     const def = this.definition(object);
     const where = this.whereClause(def, object, filters, 'filter');
 
-    const fields = options.fields;
+    const fields = options.fields?.map((entry) => {
+      if (typeof entry !== 'string' && entry.object !== undefined && entry.object !== object) {
+        throw new ValidationError(
+          `Reading a field of another object ('${entry.object}') needs loadWithJoins`,
+          entry.object,
+        );
+      }
+      return typeof entry === 'string' ? entry : entry.field;
+    });
     if (fields !== undefined) {
       for (const f of fields) {
         if (def.columns[f] === undefined) {
@@ -631,6 +745,84 @@ export class ObjectStore {
   }
 
   /**
+   * `load_objects` with `fields` that read a joined object (`{ object, field }`).
+   * The joined object is reached through the foreign key the current object carries
+   * (`time_spans.time_zone_id` → `time_zones.id`, the `<singular>_id` convention). The
+   * answer holds one array per object, aligned row by row: the loaded object's rows, then
+   * the joined fields of the matching row of each other object (`{}` when there is none
+   * under a `LEFT` join; such rows are dropped under `INNER`). Filtering or ordering by a
+   * joined object stays unsupported.
+   */
+  async loadWithJoins(
+    object: string,
+    filters: unknown,
+    options: LoadOptions = {},
+  ): Promise<Record<string, Record<string, unknown>[]>> {
+    const entries = options.fields ?? [];
+    const joined = new Map<string, string[]>();
+    const own: string[] = [];
+    for (const entry of entries) {
+      if (typeof entry === 'string' || entry.object === undefined || entry.object === object) {
+        own.push(typeof entry === 'string' ? entry : entry.field);
+      } else {
+        joined.set(entry.object, [...(joined.get(entry.object) ?? []), entry.field]);
+      }
+    }
+    if (joined.size === 0) {
+      return { [object]: await this.load(object, filters, options) };
+    }
+
+    const def = this.definition(object);
+    const links = new Map<string, string>();
+    for (const [other, otherFields] of joined) {
+      const otherDef = this.definition(other);
+      for (const f of otherFields) {
+        if (otherDef.columns[f] === undefined) {
+          throw new ValidationError(`Unrecognized field: '${f}'`, f);
+        }
+      }
+      const link = `${other.endsWith('s') ? other.slice(0, -1) : other}_id`;
+      if (def.columns[link] === undefined || otherDef.columns.id === undefined) {
+        throw new ValidationError(
+          `Cannot join '${other}' to '${object}': no '${link}' field links them`,
+          other,
+        );
+      }
+      links.set(other, link);
+    }
+
+    const rows = (await this.load(object, filters, { ...options, fields: undefined })) as Record<string, string>[];
+    const cache = new Map<string, Record<string, unknown> | null>();
+    const lookup = async (other: string, id: string | undefined): Promise<Record<string, unknown> | null> => {
+      const key = `${other}:${String(id)}`;
+      if (!cache.has(key)) {
+        cache.set(key, id === undefined || id === null ? null : ((await this.load(other, { id }))[0] ?? null));
+      }
+      return cache.get(key) ?? null;
+    };
+    const inner = options.join === 'INNER';
+    const out: Record<string, Record<string, unknown>[]> = { [object]: [] };
+    for (const other of joined.keys()) {
+      out[other] = [];
+    }
+    for (const row of rows) {
+      const matches = new Map<string, Record<string, unknown> | null>();
+      for (const [other, link] of links) {
+        matches.set(other, await lookup(other, row[link]));
+      }
+      if (inner && [...matches.values()].some((m) => m === null)) {
+        continue;
+      }
+      out[object].push(Object.fromEntries(own.map((f) => [f, row[f]])));
+      for (const [other, otherFields] of joined) {
+        const match = matches.get(other) ?? null;
+        out[other].push(match === null ? {} : Object.fromEntries(otherFields.map((f) => [f, match[f]])));
+      }
+    }
+    return out;
+  }
+
+  /**
    * Update rows matching `where` with `values`, returning the number of rows
    * changed. Both `values` and `where` keys are validated against the object's
    * known columns (Req 4.5).
@@ -642,6 +834,8 @@ export class ObjectStore {
   ): Promise<ChangesResult> {
     const def = this.writableDefinition(object);
     const valueCols = this.resolveColumns(def, values, 'value');
+    const schemaValues = this.toSchemaValues(object, valueCols, values);
+    this.checkRecord(object, values);
     const whereClause = this.whereClause(def, object, where, 'where');
     const watched = await this.isWatched(object);
     let affected: number[] = [];
@@ -657,7 +851,7 @@ export class ObjectStore {
       const result = this.db
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         .update(def.table as any)
-        .set(this.toSchemaValues(valueCols, values))
+        .set(schemaValues)
         .where(whereClause)
         .run();
       if (watched && result.changes > 0) {
@@ -667,7 +861,7 @@ export class ObjectStore {
     } catch (error) {
       if (isConstraintError(error)) {
         throw new ValidationError(
-          `Duplicate or invalid ${object} entry: ${JSON.stringify(values)}`,
+          `Duplicate or invalid ${object} entry${constraintDetail(error)}: ${JSON.stringify(values)}`,
           object,
         );
       }
@@ -690,6 +884,7 @@ export class ObjectStore {
     // Validate every record up front (unknown columns → 400) before writing.
     for (const value of values) {
       this.resolveColumns(def, value, 'value');
+      this.checkRecord(object, value);
     }
     const sqlite = this.db.$client;
     const inserted: number[] = [];
@@ -700,7 +895,7 @@ export class ObjectStore {
         const keyGiven = def.primaryKey.length > 0 && def.primaryKey.every((k) => value[k] !== undefined && value[k] !== null);
         if (keyGiven) {
           const keyWhere = and(
-            ...def.primaryKey.map((k) => eq(def.columns[k].column, this.toColumnValue(def.columns[k], value[k]))),
+            ...def.primaryKey.map((k) => eq(def.columns[k].column, this.writeValue(object, k, def.columns[k], value[k]))),
           );
           const existing = this.db
             .select()
@@ -717,13 +912,13 @@ export class ObjectStore {
                 this.db
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   .update(def.table as any)
-                  .set(this.toSchemaValues(this.resolveColumns(def, rest, 'value'), rest))
+                  .set(this.toSchemaValues(object, this.resolveColumns(def, rest, 'value'), rest))
                   .where(keyWhere)
                   .run();
               } catch (error) {
                 if (isConstraintError(error)) {
                   throw new ValidationError(
-                    `Duplicate or invalid ${object} entry: ${JSON.stringify(value)}`,
+                    `Duplicate or invalid ${object} entry${constraintDetail(error)}: ${JSON.stringify(value)}`,
                     object,
                   );
                 }
@@ -764,11 +959,34 @@ export class ObjectStore {
     }
 
     try {
-      const result = this.db
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        .delete(def.table as any)
-        .where(whereClause)
-        .run();
+      const sqlite = this.db.$client;
+      const result = sqlite.transaction(() => {
+        // One cascade rule for the users' join tables: `user_groups` follows by its foreign
+        // key, `user_access_rules` (no foreign key) is cleared here, in the same transaction.
+        const userIds =
+          object === 'users' ?
+            this.db
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              .select({ id: (def.table as any).id })
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              .from(def.table as any)
+              .where(whereClause)
+              .all()
+              .map((r: { id: number }) => r.id)
+          : [];
+        const deleted = this.db
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          .delete(def.table as any)
+          .where(whereClause)
+          .run();
+        for (let i = 0; i < userIds.length; i += RECORD_CHUNK) {
+          const chunk = userIds.slice(i, i + RECORD_CHUNK);
+          sqlite
+            .prepare(`DELETE FROM user_access_rules WHERE user_id IN (${chunk.map(() => '?').join(',')})`)
+            .run(...chunk);
+        }
+        return deleted;
+      })();
       if (result.changes > 0) {
         await this.report(object, 'deleted', removed);
       }
@@ -776,7 +994,7 @@ export class ObjectStore {
     } catch (error) {
       if (isConstraintError(error)) {
         throw new ValidationError(
-          `Cannot delete ${object}: still referenced by another object`,
+          `Cannot delete ${object}: still referenced by another object${constraintDetail(error)}`,
           object,
         );
       }
