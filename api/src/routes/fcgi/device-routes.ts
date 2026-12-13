@@ -4,6 +4,7 @@
  */
 import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
 import type { Container } from '../../composition/container.js';
+import { NotFoundError } from '../errors.js';
 import { bodyOf } from './face-routes.js';
 
 export function registerDeviceRoutes(
@@ -13,6 +14,12 @@ export function registerDeviceRoutes(
 ): void {
   const { enrollment, camera } = container;
   const guard = { preHandler: requireSession };
+  // Camera calibration exists on firmware V6 (iDFace) only.
+  const v6Only = (name: string): void => {
+    if (container.firmwareLine !== 'V6') {
+      throw new NotFoundError(`${name} is not available on firmware ${container.firmwareLine}.`);
+    }
+  };
 
   // --- remote enrollment ------------------------------------------------------------
 
@@ -38,18 +45,21 @@ export function registerDeviceRoutes(
   // --- camera -----------------------------------------------------------------------
 
   app.post('/remote_camera_calibration.fcgi', guard, async (request, reply) => {
+    v6Only('remote_camera_calibration');
     camera.startCalibration(bodyOf(request));
     reply.type('application/json');
     return {};
   });
 
   app.post('/cancel_remote_camera_calibration.fcgi', guard, async (_request, reply) => {
+    v6Only('cancel_remote_camera_calibration');
     camera.cancelCalibration();
     reply.type('application/json');
     return {};
   });
 
   app.post('/camera_calibration_status.fcgi', guard, async (_request, reply) => {
+    v6Only('camera_calibration_status');
     reply.type('application/json');
     return camera.status();
   });

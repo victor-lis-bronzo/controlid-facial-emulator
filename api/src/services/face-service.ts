@@ -18,6 +18,7 @@ import type { ObjectStore } from '../repositories/object-store.js';
 import type { FaceTemplateRepository } from '../repositories/face-template-repository.js';
 import { ValidationError } from '../repositories/errors.js';
 import type { DeviceModel } from '../shared/index.js';
+import type { FirmwareLine } from '../shared/firmware-line.js';
 import type { ConfigService } from './config-service.js';
 import {
   bestFingerTemplate,
@@ -110,6 +111,8 @@ export interface FaceServiceDeps {
   templates: FaceTemplateRepository;
   config: Pick<ConfigService, 'get'>;
   deviceModel: DeviceModel;
+  /** Firmware line: V6 reports no `match_similarity`. */
+  firmwareLine: FirmwareLine;
   /** Device clock, epoch ms. */
   now: () => number;
 }
@@ -222,7 +225,7 @@ export class FaceService {
     return {
       match_user_id: best.userId,
       match_score: best.score,
-      ...(options.alwaysSimilarity === true || this.deps.deviceModel === 'idface-max' ?
+      ...(options.alwaysSimilarity === true || this.deps.firmwareLine !== 'V6' ?
         { match_similarity: matchSimilarity(best.score) }
       : {}),
     };

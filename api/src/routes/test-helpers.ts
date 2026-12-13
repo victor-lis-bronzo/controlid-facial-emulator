@@ -31,8 +31,9 @@ export const TEST_RESOLVED: ResolvedConfig = {
   login: 'admin',
   password: 'admin',
   deviceModel: 'idface-max',
-  deviceSerial: 'IDFM0000478435',
+  deviceSerial: '0X010000478435',
   firmwareVersion: '7.14.0',
+  firmwareLine: 'V7',
   warnings: [],
 };
 
@@ -106,6 +107,8 @@ export interface BuildTestAppOptions {
    * photo-upload tests never touch disk and each app starts with no photos.
    */
   photoStorage?: PhotoStorage;
+  /** Overrides of the resolved device settings (model, firmware line, serial...). */
+  resolved?: Partial<ResolvedConfig>;
 }
 
 /**
@@ -143,7 +146,8 @@ export async function buildTestApp(
   const db = createDb({ mode: 'ephemeral' });
   const timers = new ManualSchedule();
   const heartbeatTimers = new ManualSchedule();
-  const container = buildContainer(db, TEST_RESOLVED, {
+  const resolved: ResolvedConfig = { ...TEST_RESOLVED, ...options.resolved };
+  const container = buildContainer(db, resolved, {
     pushHttpPost: options.pushHttpPost ?? (async () => ({ statusCode: 200 })),
     pushSleep: async () => {},
     now: options.now,
@@ -152,7 +156,7 @@ export async function buildTestApp(
     hardwareSchedule: timers.schedule,
     heartbeatSchedule: heartbeatTimers.schedule,
   });
-  const app = await buildApp(container, TEST_RESOLVED, { env: options.env ?? {} });
+  const app = await buildApp(container, resolved, { env: options.env ?? {} });
 
   return {
     app,

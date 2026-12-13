@@ -29,6 +29,7 @@ import type { ObjectStore } from '../repositories/object-store.js';
 import type { PhotoStorage } from '../repositories/photo-storage.js';
 import type { UserRepository } from '../repositories/user-repository.js';
 import type { DeviceModel } from '../shared/config-catalog.js';
+import type { FirmwareLine } from '../shared/firmware-line.js';
 import { ACCESS_EVENT, type PushFailureCategory } from '../shared/index.js';
 
 /** The credential presented to the device. `user` is a local identification (Pro only). */
@@ -94,6 +95,8 @@ export interface OnlineClientDeps {
   schedule: Schedule;
   deviceId: number;
   deviceModel: DeviceModel;
+  /** Firmware line: V6 sends mask-aware templates and cannot self-enroll. */
+  firmwareLine: FirmwareLine;
   /** Device clock, epoch ms. */
   now: () => number;
 }
@@ -420,7 +423,7 @@ export class OnlineClientService {
         const template = await this.faceTemplate(input);
         // Firmware V6 (iDFace) sends one template per matcher, V7+ a single one.
         const fields: Record<string, string> =
-          this.deps.deviceModel === 'idface' ?
+          this.deps.firmwareLine === 'V6' ?
             flag(input.face_mask) ?
               { templateFF: '', templateMF: '', templateMM: template }
             : { templateFF: template, templateMF: template, templateMM: '' }
@@ -614,6 +617,12 @@ export class OnlineClientService {
 
   /** `new_user_enrolled.fcgi`: a face self-enrollment done at the device. */
   async userEnrolled(userId: number): Promise<ServerExchange> {
+    if (this.deps.firmwareLine === 'V6') {
+      throw new ValidationError(
+        'new_user_enrolled.fcgi is not available on firmware V6 (iDFace).',
+        'firmware',
+      );
+    }
     const settings = await this.settings();
     if (!settings.online) {
       throw new ValidationError('Online mode is off (general.online = 0).', 'online');

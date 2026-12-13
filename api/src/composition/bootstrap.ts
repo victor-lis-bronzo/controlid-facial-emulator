@@ -38,6 +38,7 @@ import { createDb, type DrizzleDb } from '../db/connection.js';
 import { DeviceStateRepository } from '../repositories/device-state-repository.js';
 import { ConfigService } from '../services/config-service.js';
 import { DEVICE_MODELS, type DeviceModel } from '../shared/config-catalog.js';
+import { firmwareLineOf, serialPrefix, type FirmwareLine } from '../shared/firmware-line.js';
 
 /** The two supported storage modes. */
 export type StateMode = 'ephemeral' | 'persistent';
@@ -97,6 +98,8 @@ export interface ResolvedConfig {
   deviceSerial: string;
   /** Fake firmware version (`major.minor.patch`) reported by `system_information.fcgi`. */
   firmwareVersion: string;
+  /** Firmware line (V6/V7/V8) derived from {@link firmwareVersion}. */
+  firmwareLine: FirmwareLine;
   warnings: string[];
 }
 
@@ -210,8 +213,9 @@ export function resolveConfig(env: EmulatorEnv): ResolvedConfig {
   );
 
   const deviceModel = parseDeviceModel(env.EMULATOR_DEVICE_MODEL);
-  const deviceSerial = parseSerial(env.EMULATOR_DEVICE_SERIAL, deviceModel, deviceId);
   const firmwareVersion = parseFirmware(env.EMULATOR_FIRMWARE_VERSION, deviceModel);
+  const firmwareLine = firmwareLineOf(firmwareVersion, deviceModel);
+  const deviceSerial = parseSerial(env.EMULATOR_DEVICE_SERIAL, deviceModel, firmwareLine, deviceId);
 
   return {
     mode,
@@ -225,6 +229,7 @@ export function resolveConfig(env: EmulatorEnv): ResolvedConfig {
     deviceModel,
     deviceSerial,
     firmwareVersion,
+    firmwareLine,
     warnings,
   };
 }
@@ -244,13 +249,17 @@ function parseDeviceModel(raw: string | undefined): DeviceModel {
   return model;
 }
 
-/** `EMULATOR_DEVICE_SERIAL` when set; otherwise derived from the model and device id. */
-function parseSerial(raw: string | undefined, model: DeviceModel, deviceId: number): string {
+/** `EMULATOR_DEVICE_SERIAL` when set; otherwise the docs' serial prefix for the model/line plus the device id. */
+function parseSerial(
+  raw: string | undefined,
+  model: DeviceModel,
+  line: FirmwareLine,
+  deviceId: number,
+): string {
   if (raw !== undefined && raw.trim() !== '') {
     return raw.trim();
   }
-  const prefix = model === 'idface-max' ? 'IDFM' : 'IDFC';
-  return `${prefix}${String(deviceId).padStart(10, '0')}`;
+  return `${serialPrefix(model, line)}${String(deviceId).padStart(10, '0')}`;
 }
 
 /** `EMULATOR_FIRMWARE_VERSION` when set (`major.minor.patch`); otherwise the model default. */
@@ -428,7 +437,12 @@ export function adoptPersistedDeviceId(
   return {
     ...resolved,
     deviceId,
-    deviceSerial: parseSerial(env.EMULATOR_DEVICE_SERIAL, resolved.deviceModel, deviceId),
+    deviceSerial: parseSerial(
+      env.EMULATOR_DEVICE_SERIAL,
+      resolved.deviceModel,
+      resolved.firmwareLine,
+      deviceId,
+    ),
   };
 }
 
@@ -466,7 +480,10 @@ export async function bootstrap(
   const resolved = adoptPersistedDeviceId(initial, env, db);
 
   // Seed documented defaults when the store is empty (Req 9.3).
-  const configService = new ConfigService(db, { deviceModel: resolved.deviceModel });
+  const configService = new ConfigService(db, {
+    deviceModel: resolved.deviceModel,
+    firmwareLine: resolved.firmwareLine,
+  });
   await initDefaultsIfEmpty(configService);
 
   return { resolved, db };

@@ -10,6 +10,8 @@ import { ConfigService, ValidationError } from './config-service.js';
 import { normalizeParam } from './param-validation.js';
 import {
   CONFIG_CATALOG,
+  DEFAULT_LINE,
+  appliesTo,
   DEVICE_MODELS,
   catalogFor,
   defaultsFor,
@@ -123,7 +125,7 @@ describe('ConfigService over the catalog', () => {
   it('every in-scope module/key resolves to its documented default', async () => {
     for (const model of DEVICE_MODELS) {
       const svc = fresh(model);
-      for (const [module, keys] of catalogFor(model)) {
+      for (const [module, keys] of catalogFor(model, DEFAULT_LINE[model])) {
         const read = await svc.get(module);
         for (const [key, spec] of keys) {
           expect(read[key], `${model} ${module}.${key}`).toStrictEqual(spec.default);
@@ -257,7 +259,9 @@ function arbValid(spec: ParamSpec): fc.Arbitrary<string | number> {
     .map((n) => n / 1000);
 }
 
-const inScope = CONFIG_CATALOG.filter((s) => s.readOnly === undefined);
+const inScope = CONFIG_CATALOG.filter(
+  (s) => s.readOnly === undefined && appliesTo(s, 'idface-max', 'V7'),
+);
 
 describe('catalog property tests', () => {
   it('any valid value for any row round-trips through set/get', async () => {

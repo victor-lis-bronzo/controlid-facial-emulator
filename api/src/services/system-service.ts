@@ -14,6 +14,7 @@ import { ValidationError } from '../repositories/errors.js';
 import type { ObjectStore } from '../repositories/object-store.js';
 import type { PhotoStorage } from '../repositories/photo-storage.js';
 import type { DeviceModel } from '../shared/index.js';
+import type { FirmwareLine } from '../shared/firmware-line.js';
 import type { AuditService } from './audit-service.js';
 import type { ConfigService } from './config-service.js';
 import type { CredentialService } from './credential-service.js';
@@ -40,6 +41,7 @@ export interface SystemInfoSource {
   deviceModel: DeviceModel;
   deviceSerial: string;
   firmwareVersion: string;
+  firmwareLine: FirmwareLine;
   webServerPort: number;
 }
 
@@ -182,6 +184,18 @@ export class SystemService {
         device_hostname: 'controlid',
         self_signed_certificate: true,
         auth802_1x: auth,
+        // V6 only.
+        ...(info.firmwareLine === 'V6' ? { auto_dns_enabled: true } : {}),
+        // V8 only (Wi-Fi).
+        ...(info.firmwareLine === 'V8' ?
+          {
+            ip_wifi: '',
+            netmask_wifi: '',
+            gateway_wifi: '',
+            dhcp_enabled_wifi: true,
+            auth802_1x_wifi: auth,
+          }
+        : {}),
       },
       serial: info.deviceSerial,
       version: info.firmwareVersion,

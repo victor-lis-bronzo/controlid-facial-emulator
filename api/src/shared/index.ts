@@ -13,7 +13,9 @@ export type {
 } from './config-types.js';
 export { DEFAULT_MONITOR_CONFIG, CONFIG_DEFAULTS } from './config-types.js';
 export type { DeviceModel, ParamSpec, ParamType } from './config-catalog.js';
-export { DEVICE_MODELS, CONFIG_CATALOG, catalogFor, defaultsFor } from './config-catalog.js';
+export { DEFAULT_LINE, FIRMWARE_LINES, firmwareLineOf, serialPrefix } from './firmware-line.js';
+export type { FirmwareLine } from './firmware-line.js';
+export { DEVICE_MODELS, CONFIG_CATALOG, appliesTo, catalogFor, defaultsFor } from './config-catalog.js';
 
 export type {
   UserRecord,

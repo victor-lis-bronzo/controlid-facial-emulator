@@ -181,7 +181,7 @@ describe('export_afd.fcgi', () => {
     const res = await call(h, token, 'POST', '/export_afd.fcgi', {});
     expect(res.status).toBe(200);
     expect(res.type).toContain('text/plain');
-    expect(res.disposition).toContain('AFDIDFM0000478435.txt');
+    expect(res.disposition).toContain('AFD0X010000478435.txt');
     const lines = res.text.split('\r\n');
     expect(lines.at(-1)).toBe('');
     const body = lines.slice(0, -1);

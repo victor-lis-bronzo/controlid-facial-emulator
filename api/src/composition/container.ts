@@ -18,6 +18,7 @@
  * See design.md → "Architecture (composition root)", "Container wiring", and the
  * component interfaces for the admin services/repositories.
  */
+import type { FirmwareLine } from '../shared/firmware-line.js';
 import type { DrizzleDb } from '../db/connection.js';
 import type { ResolvedConfig } from './bootstrap.js';
 import { ConfigService } from '../services/config-service.js';
@@ -104,6 +105,8 @@ export interface BuildContainerOverrides {
  * a thin translator over one of these services.
  */
 export interface Container {
+  /** Firmware line (V6/V7/V8): gates the endpoints and fields that exist on some lines only. */
+  readonly firmwareLine: FirmwareLine;
   readonly config: ConfigService;
   /** Device-level key/value state (credentials, clock offset, OEM, ...). */
   readonly deviceState: DeviceStateRepository;
@@ -178,7 +181,10 @@ export function buildContainer(
   resolved: ResolvedConfig,
   overrides: BuildContainerOverrides = {},
 ): Container {
-  const config = new ConfigService(db, { deviceModel: resolved.deviceModel });
+  const config = new ConfigService(db, {
+    deviceModel: resolved.deviceModel,
+    firmwareLine: resolved.firmwareLine,
+  });
   const deviceState = new DeviceStateRepository(db);
   const clock = new DeviceClock(overrides.now, deviceState);
   const audit = new AuditService(db, clock.now);
@@ -277,6 +283,7 @@ export function buildContainer(
     templates: faceTemplates,
     config,
     deviceModel: resolved.deviceModel,
+    firmwareLine: resolved.firmwareLine,
     now: clock.now,
   });
   const operationMode = new OperationModeService({ notifier, config, now: clock.now });
@@ -295,6 +302,7 @@ export function buildContainer(
     schedule: overrides.hardwareSchedule ?? defaultSchedule,
     deviceId: resolved.deviceId,
     deviceModel: resolved.deviceModel,
+    firmwareLine: resolved.firmwareLine,
     now: clock.now,
   });
   const heartbeat = new MonitorHeartbeat({
@@ -362,6 +370,7 @@ export function buildContainer(
       deviceModel: resolved.deviceModel,
       deviceSerial: resolved.deviceSerial,
       firmwareVersion: resolved.firmwareVersion,
+      firmwareLine: resolved.firmwareLine,
       webServerPort: resolved.port,
     },
   });
@@ -386,6 +395,7 @@ export function buildContainer(
   audit.record('boot', 'System boot');
 
   return {
+    firmwareLine: resolved.firmwareLine,
     config,
     deviceState,
     clock,

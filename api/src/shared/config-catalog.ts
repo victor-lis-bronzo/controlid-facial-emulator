@@ -13,7 +13,7 @@
  * `opening_times` (an object table, not a module), `card_readerN`,
  * `uhf`, the `catra_*` keys of `sec_box`, `gpio` (catra relays),
  * `bio_id` and `identifier.biometry_identification_enabled` (fingerprint),
- * `general.catra_timeout`, `general.ihm_enterprise_mode`, `general.doorN_exception_mode`
+ * `general.catra_timeout`, `general.doorN_exception_mode`
  * (V3 line), `alarm.siren_*`.
  *
  * `defaultSource` records provenance: `'doc'` when the documentation states the
@@ -27,6 +27,8 @@
  *
  * Data only: no service/DB imports.
  */
+
+import type { FirmwareLine } from './firmware-line.js';
 
 /** The emulated hardware models. */
 export const DEVICE_MODELS = ['idface', 'idface-max'] as const;
@@ -57,9 +59,12 @@ export interface ParamSpec {
   readOnly?: string;
   /** Restrict to these models (absent = both). */
   models?: readonly DeviceModel[];
+  /** Restrict to these firmware lines (absent = every line). */
+  lines?: readonly FirmwareLine[];
 }
 
 const MAX_ONLY: readonly DeviceModel[] = ['idface-max'];
+const V7_ONLY: readonly FirmwareLine[] = ['V7'];
 const MAX_STRING = 2048;
 
 interface Opts {
@@ -73,6 +78,7 @@ interface Opts {
   strict?: boolean;
   readOnly?: string;
   models?: readonly DeviceModel[];
+  lines?: readonly FirmwareLine[];
 }
 
 function row(
@@ -185,8 +191,12 @@ const GENERAL: ParamSpec[] = [
   general.str('language', 'pt_BR', { oneOf: ['pt_BR', 'spa_SPA', 'en_US'] }),
   general.str('daylight_savings_time_start', '', { check: checkDdmmyyyy }),
   general.str('daylight_savings_time_end', '', { check: checkDdmmyyyy }),
-  general.str('daylight_savings_time_start_time', '', { check: checkHhmm }),
-  general.str('daylight_savings_time_end_time', '', { check: checkHhmm }),
+  general.str('daylight_savings_time_start_time', '', { check: checkHhmm, lines: V7_ONLY }),
+  general.str('daylight_savings_time_end_time', '', { check: checkHhmm, lines: V7_ONLY }),
+  // Not available on the iDFace Max V7 (the docs: remove it or the request fails).
+  general.flag('ihm_enterprise_mode', 0, { doc: true, lines: ['V6', 'V8'] }),
+  // iDFace Max only: factor applied to screenshots.
+  general.num('screenshot_resize', 0.42, { doc: true, min: 0.01, max: 1, models: MAX_ONLY }),
   general.flag('password_only', 0),
   general.flag('hide_password_only', 1, { doc: true }),
   general.str('password_only_tip', '', { doc: true, maxLength: MAX_STRING }),
@@ -529,7 +539,7 @@ const PJSIP: ParamSpec[] = [
 
 const hexColor = /^(#[0-9a-fA-F]{6})?$/;
 const guiFaceId = mod('guiFaceID');
-const GUI_FACE_ID: ParamSpec[] = [
+const GUI_FACE_ID_BASE: ParamSpec[] = [
   guiFaceId.flag('kiosk_mode_enabled', 0),
   guiFaceId.str('kiosk_header_title', '', { maxLength: MAX_STRING }),
   guiFaceId.str('kiosk_header_subtitle', '', { maxLength: MAX_STRING }),
@@ -538,6 +548,12 @@ const GUI_FACE_ID: ParamSpec[] = [
   guiFaceId.str('kiosk_text_color', '#FFFFFF', { pattern: hexColor }),
   guiFaceId.str('kiosk_device_name', '', { maxLength: MAX_STRING }),
   guiFaceId.str('kiosk_general_icons_color', '#FFFFFF', { pattern: hexColor }),
+];
+
+/** Kiosk module name by line: `guiFaceID` on V7 (Max only), `guiFaceIDMax` on V8 (both models). */
+const GUI_FACE_ID: ParamSpec[] = [
+  ...GUI_FACE_ID_BASE.map((spec) => ({ ...spec, models: MAX_ONLY, lines: ['V7'] as const })),
+  ...GUI_FACE_ID_BASE.map((spec) => ({ ...spec, module: 'guiFaceIDMax', lines: ['V8'] as const })),
 ];
 
 const barras = mod('barras');
@@ -575,15 +591,18 @@ export const CONFIG_CATALOG: readonly ParamSpec[] = [
 ];
 
 /** Whether a row applies to `model`. */
-export function appliesTo(spec: ParamSpec, model: DeviceModel): boolean {
-  return spec.models === undefined || spec.models.includes(model);
+export function appliesTo(spec: ParamSpec, model: DeviceModel, line?: FirmwareLine): boolean {
+  return (
+    (spec.models === undefined || spec.models.includes(model)) &&
+    (line === undefined || spec.lines === undefined || spec.lines.includes(line))
+  );
 }
 
 /** The catalog rows available on `model`, indexed `module -> key -> spec`. */
-export function catalogFor(model: DeviceModel): Map<string, Map<string, ParamSpec>> {
+export function catalogFor(model: DeviceModel, line?: FirmwareLine): Map<string, Map<string, ParamSpec>> {
   const out = new Map<string, Map<string, ParamSpec>>();
   for (const spec of CONFIG_CATALOG) {
-    if (!appliesTo(spec, model)) {
+    if (!appliesTo(spec, model, line)) {
       continue;
     }
     let keys = out.get(spec.module);
@@ -597,10 +616,13 @@ export function catalogFor(model: DeviceModel): Map<string, Map<string, ParamSpe
 }
 
 /** Documented defaults for `model`, as `module -> key -> value`. */
-export function defaultsFor(model: DeviceModel): Record<string, Record<string, string | number>> {
+export function defaultsFor(
+  model: DeviceModel,
+  line?: FirmwareLine,
+): Record<string, Record<string, string | number>> {
   const out: Record<string, Record<string, string | number>> = {};
   for (const spec of CONFIG_CATALOG) {
-    if (appliesTo(spec, model)) {
+    if (appliesTo(spec, model, line)) {
       (out[spec.module] ??= {})[spec.key] = spec.default;
     }
   }

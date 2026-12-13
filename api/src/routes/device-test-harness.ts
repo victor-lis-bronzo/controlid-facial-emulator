@@ -7,6 +7,7 @@
  */
 import { buildTestApp, login, type TestApp } from './test-helpers.js';
 import type { HttpPostFn } from '../services/push-engine.js';
+import type { ResolvedConfig } from '../composition/bootstrap.js';
 
 export interface Res {
   status: number;
@@ -32,6 +33,9 @@ export class DeviceHarness {
   /** Timeouts (ms) the engine used, one per attempt. */
   pushTimeouts: number[] = [];
 
+  /** Resolved-device overrides for this harness (e.g. a V6 iDFace). */
+  constructor(private readonly resolved?: Partial<ResolvedConfig>) {}
+
   async boot(): Promise<this> {
     const push: HttpPostFn = async (url, body, timeoutMs) => {
       this.pushTimeouts.push(timeoutMs);
@@ -42,7 +46,11 @@ export class DeviceHarness {
       });
       return { statusCode: this.pushStatus };
     };
-    this.app = await buildTestApp({ now: () => this.clock, pushHttpPost: push });
+    this.app = await buildTestApp({
+      now: () => this.clock,
+      pushHttpPost: push,
+      resolved: this.resolved,
+    });
     this.token = await login(this.app.app);
     return this;
   }
