@@ -78,7 +78,7 @@ describe('ObjectStore', () => {
       // create
       const created = await store.create('users', [
         { registration: '0123', name: 'Walter White', password: 'Heisenberg' },
-        { registration: '0456', name: 'Jesse Pinkman' },
+        { registration: '0456', name: 'Jesse Pinkman', password: null },
       ]);
       expect(created.ids).toHaveLength(2);
       expect(created.ids[0]).toBeGreaterThan(0);
@@ -250,7 +250,7 @@ describe('ObjectStore', () => {
     it('creates, loads, modifies, and destroys templates', async () => {
       // create
       const created = await store.create('templates', [
-        { finger_type: '0', template: 'YmFzZTY0LW9uZQ==', user_id: '1' },
+        { finger_type: '0', finger_position: null, template: 'YmFzZTY0LW9uZQ==', user_id: '1' },
         { finger_type: '1', finger_position: '2', template: 'YmFzZTY0LXR3bw==', user_id: '2' },
       ]);
       expect(created.ids).toHaveLength(2);
@@ -751,7 +751,7 @@ describe('ObjectStore', () => {
       // create
       const created = await store.create('scheduled_unlocks', [
         { name: 'Lunch break', message: 'Door open for lunch' },
-        { name: 'Holiday' },
+        { name: 'Holiday', message: null },
       ]);
       expect(created.ids).toHaveLength(2);
       expect(created.ids[0]).toBeGreaterThan(0);
@@ -1234,7 +1234,7 @@ describe('ObjectStore', () => {
       // create
       const created = await store.create('alarm_logs', [
         { event: '1', cause: '3', user_id: '5', time: '1000', access_log_id: '10', door_id: '1' },
-        { event: '2', cause: '7', time: '2000' },
+        { event: '2', cause: '7', user_id: null, time: '2000', access_log_id: null, door_id: null },
       ]);
       expect(created.ids).toHaveLength(2);
       expect(created.ids[0]).toBeGreaterThan(0);
@@ -1372,7 +1372,7 @@ describe('ObjectStore', () => {
       // create
       const created = await store.create('catra_infos', [
         { left_turns: '10', right_turns: '5', entrance_turns: '8', exit_turns: '7' },
-        {},
+        { left_turns: null, right_turns: null, entrance_turns: null, exit_turns: null },
       ]);
       expect(created.ids).toHaveLength(2);
       expect(created.ids[0]).toBeGreaterThan(0);
@@ -1570,7 +1570,7 @@ describe('ObjectStore', () => {
       // create
       const created = await store.create('contacts', [
         { name: 'Security', number: '911' },
-        { name: 'Reception' },
+        { name: 'Reception', number: null },
       ]);
       expect(created.ids).toHaveLength(2);
       expect(created.ids[0]).toBeGreaterThan(0);

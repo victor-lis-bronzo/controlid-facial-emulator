@@ -10,8 +10,11 @@ import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerHookHandl
 import type { Container } from '../../composition/container.js';
 import { BadRequestError } from '../errors.js';
 
-/** Largest JSON body of `user_set_image_list` (docs: 2 MB). */
-export const IMAGE_LIST_BODY_LIMIT = 2 * 1024 * 1024;
+/**
+ * Largest JSON body of `user_set_image_list`: images of up to 2 MB (docs) travel
+ * base64-encoded (+33%), so the body gets that overhead plus room for the JSON envelope.
+ */
+export const IMAGE_LIST_BODY_LIMIT = Math.ceil((2 * 1024 * 1024 * 4) / 3) + 64 * 1024;
 /**
  * Octet-stream bodies (photos, raw captures): the docs' 2 MB, enforced by the body
  * parser (which runs before the session check). A photo of exactly 2 MB still reaches

@@ -250,7 +250,8 @@ export class PushClientService {
       result = {
         uuid,
         endpoint: String(command.endpoint ?? ''),
-        ...(success ? { response } : { error: String(response) }),
+        // A string, like the `transactions` branch and the docs' field table (consumers JSON.parse it).
+        ...(success ? { response: typeof response === 'string' ? response : JSON.stringify(response) } : { error: String(response) }),
       };
     }
 

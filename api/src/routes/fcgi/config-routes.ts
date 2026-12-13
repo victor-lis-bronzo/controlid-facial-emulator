@@ -79,6 +79,9 @@ export function registerConfigRoutes(
       if ('push_server' in patch) {
         await container.pushClient.reconfigure();
       }
+      if ('monitor' in patch || (general !== undefined && Object.hasOwn(general, 'online'))) {
+        await container.heartbeat.reconfigure();
+      }
       if ('online_client' in patch || (general !== undefined && Object.hasOwn(general, 'online'))) {
         await container.online.configChanged();
       }

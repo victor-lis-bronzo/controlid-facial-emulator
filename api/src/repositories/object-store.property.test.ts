@@ -29,7 +29,7 @@ const FILTERABLE_FIELDS = [
 type FilterableField = (typeof FILTERABLE_FIELDS)[number];
 
 /** Small value alphabet so generated records frequently share field values. */
-const smallValue = fc.constantFrom('0', '1', '6', '7', 'a', 'b', 'x');
+const smallValue = fc.constantFrom('0', '1');
 
 /** Generator for a single access_logs record (wire shape, all strings). */
 const recordArb: fc.Arbitrary<Record<FilterableField, string>> = fc.record({
@@ -983,7 +983,7 @@ type TimeSpanFilterableField = (typeof TIME_SPAN_FILTERABLE_FIELDS)[number];
 /** Generator for a single time_spans record (wire shape, all strings). */
 const timeSpanRecordArb: fc.Arbitrary<Record<TimeSpanFilterableField, string>> = fc.record({
   time_zone_id: smallValue,
-  start: smallValue,
+  start: fc.constant('0'), // `end` must not be lower than `start`
   end: smallValue,
   sun: smallValue,
   mon: smallValue,

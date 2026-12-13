@@ -204,7 +204,7 @@ export function installErrorHandlers(app: FastifyInstance): void {
     reply
       .code(404)
       .type('application/json')
-      .send(errorBody(`Unknown endpoint: ${request.method} ${request.url}`));
+      .send(errorBody(`Unknown endpoint: ${request.method} ${request.url.split('?')[0]}`));
   });
 
   // Global error handler: normalize every thrown error to the JSON contract.

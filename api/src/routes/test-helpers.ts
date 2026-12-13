@@ -76,6 +76,8 @@ export interface TestApp {
   db: DrizzleDb;
   /** The hardware timers (never real): fire them with `timers.fireAll()`. */
   timers: ManualSchedule;
+  /** The standalone `device_is_alive` heartbeat timer (never real). */
+  heartbeatTimers: ManualSchedule;
   close(): Promise<void>;
 }
 
@@ -130,6 +132,7 @@ export async function buildTestApp(
 ): Promise<TestApp> {
   const db = createDb({ mode: 'ephemeral' });
   const timers = new ManualSchedule();
+  const heartbeatTimers = new ManualSchedule();
   const container = buildContainer(db, TEST_RESOLVED, {
     pushHttpPost: options.pushHttpPost ?? (async () => ({ statusCode: 200 })),
     pushSleep: async () => {},
@@ -137,6 +140,7 @@ export async function buildTestApp(
     redirectHttp: options.redirectHttp,
     photoStorage: options.photoStorage ?? new InMemoryPhotoStorage(),
     hardwareSchedule: timers.schedule,
+    heartbeatSchedule: heartbeatTimers.schedule,
   });
   const app = await buildApp(container, TEST_RESOLVED, { env: options.env ?? {} });
 
@@ -145,6 +149,7 @@ export async function buildTestApp(
     container,
     db,
     timers,
+    heartbeatTimers,
     async close(): Promise<void> {
       container.hardware.dispose();
       await app.close();
