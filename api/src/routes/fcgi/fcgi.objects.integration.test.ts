@@ -51,7 +51,7 @@ describe('create_or_modify_objects.fcgi', () => {
 
     const loaded = await post('/load_objects.fcgi', { object: 'users' });
     expect(loaded.body.users).toEqual([
-      expect.objectContaining({ id: '1', registration: '1234', name: 'Walter White' }),
+      expect.objectContaining({ id: 1, registration: '1234', name: 'Walter White' }),
     ]);
   });
 
@@ -95,7 +95,7 @@ describe('create_or_modify_objects.fcgi', () => {
       values: [{ zone: 1, enabled: 1 }],
     });
     expect((await post('/load_objects.fcgi', { object: 'alarm_zones' })).body.alarm_zones).toEqual([
-      { zone: '1', enabled: '1', active_level: '0', alarm_delay: '0' },
+      { zone: 1, enabled: 1, active_level: 0, alarm_delay: 0 },
     ]);
   });
 
@@ -217,8 +217,8 @@ describe('users documented fields', () => {
         'image_timestamp', 'last_access', 'expires', 'panic_password', 'panic_salt',
       ].sort(),
     );
-    expect(all[0]).toMatchObject({ user_type_id: '1', begin_time: '1000', end_time: '2000', panic_salt: 'ps' });
-    expect(all[1]).toMatchObject({ user_type_id: null, begin_time: '0', salt: '' });
+    expect(all[0]).toMatchObject({ user_type_id: 1, begin_time: 1000, end_time: 2000, panic_salt: 'ps' });
+    expect(all[1]).toMatchObject({ user_type_id: null, begin_time: 0, salt: '' });
 
     for (const where of [{ user_type_id: 1 }, { begin_time: 1000 }, { users: { end_time: 2000 } }]) {
       const hit = (await post('/load_objects.fcgi', { object: 'users', where })).body.users as unknown[];
@@ -271,9 +271,9 @@ describe('users documented fields', () => {
       time: '1700000000',
     });
     const users = (await post('/load_objects.fcgi', { object: 'users' })).body.users as {
-      last_access: string;
+      last_access: number;
     }[];
-    expect(users[0].last_access).toBe('1700000000');
+    expect(users[0].last_access).toBe(1700000000);
   });
 
   it('destroying a user through the documented nested where removes the stored photo', async () => {
@@ -310,8 +310,8 @@ describe('load_objects.fcgi parameters', () => {
       })),
     });
   }
-  const ids = (res: { body: Record<string, unknown> }): string[] =>
-    (res.body.access_logs as { id: string }[]).map((r) => r.id);
+  const ids = (res: { body: Record<string, unknown> }): number[] =>
+    (res.body.access_logs as { id: number }[]).map((r) => r.id);
 
   it('accepts the documented nested where with comparison operators', async () => {
     await seed();
@@ -320,13 +320,13 @@ describe('load_objects.fcgi parameters', () => {
       where: { access_logs: { id: { '>=': 2, '<=': 4 } } },
       order: ['id'],
     });
-    expect(ids(res)).toEqual(['2', '3', '4']);
+    expect(ids(res)).toEqual([2, 3, 4]);
     expect(
       ids(await post('/load_objects.fcgi', { object: 'access_logs', where: { access_logs: { id: { '!=': 1 } } } })),
     ).toHaveLength(4);
     expect(
       ids(await post('/load_objects.fcgi', { object: 'access_logs', where: { access_logs: { id: { IN: [1, 5] } } }, order: ['id'] })),
-    ).toEqual(['1', '5']);
+    ).toEqual([1, 5]);
     expect(
       ids(await post('/load_objects.fcgi', { object: 'access_logs', where: { access_logs: { id: { 'NOT IN': [1, 5] } } } })),
     ).toHaveLength(3);
@@ -340,12 +340,12 @@ describe('load_objects.fcgi parameters', () => {
       where: { access_logs: { time: { '>': 200 } } },
       order: ['time'],
     });
-    expect(ids(res)).toEqual(['3', '4', '5']);
+    expect(ids(res)).toEqual([3, 4, 5]);
     const sorted = await post('/load_objects.fcgi', {
       object: 'access_logs',
       order: ['time', 'descending'],
     });
-    expect(ids(sorted)).toEqual(['5', '4', '3', '2', '1']);
+    expect(ids(sorted)).toEqual([5, 4, 3, 2, 1]);
   });
 
   it('accepts the documented array-of-constraints form', async () => {
@@ -357,7 +357,7 @@ describe('load_objects.fcgi parameters', () => {
         { object: 'access_logs', field: 'event', operator: '=', value: 7 },
       ],
     });
-    expect(ids(res).sort()).toEqual(['3', '4']);
+    expect(ids(res).sort()).toEqual([3, 4]);
   });
 
   it('supports fields, limit/offset, order and group', async () => {
@@ -370,8 +370,8 @@ describe('load_objects.fcgi parameters', () => {
       fields: ['id', 'event'],
     });
     expect(page.body.access_logs).toEqual([
-      { id: '2', event: '6' },
-      { id: '3', event: '7' },
+      { id: 2, event: 6 },
+      { id: 3, event: 7 },
     ]);
     // offset without limit is ignored (docs)
     const noLimit = await post('/load_objects.fcgi', { object: 'access_logs', offset: 3 });
@@ -462,8 +462,8 @@ describe('custom object schema', () => {
     expect((await post('/load_objects.fcgi', { object: 'custom_departments', order: ['id'] })).body)
       .toEqual({
         custom_departments: [
-          { id: '1', name: 'TI', user_id: '1' },
-          { id: '2', name: 'RH', user_id: '2' },
+          { id: 1, name: 'TI', user_id: 1 },
+          { id: 2, name: 'RH', user_id: 2 },
         ],
       });
     expect(
@@ -580,7 +580,7 @@ describe('custom object schema', () => {
     ).toBe(400);
 
     expect((await post('/load_objects.fcgi', { object: 'custom_departments' })).body.custom_departments)
-      .toEqual([{ id: '1', name: 'TI', user_id: '1', description: null, code: '7' }]);
+      .toEqual([{ id: 1, name: 'TI', user_id: 1, description: null, code: 7 }]);
 
     // update_field: rename + relabel keeps the data
     const updated = await post('/object_update_field.fcgi', {
@@ -645,7 +645,7 @@ describe('custom object schema', () => {
       })).body,
     ).toEqual({ ids: [1] });
     expect((await post('/load_objects.fcgi', { object: 'custom_files' })).body.custom_files).toEqual([
-      { id: '1', size: '5000000000', data: blob, slug: 'a' },
+      { id: 1, size: 5000000000, data: blob, slug: 'a' },
     ]);
     expect(
       (await post('/create_objects.fcgi', { object: 'custom_files', values: [{ slug: 'a' }] })).status,
@@ -695,7 +695,7 @@ describe('review hardening', () => {
       (await post('/object_add_field.fcgi', { object: 'foo', column_name: 'b', name: 'B', type: 'TEXT' })).status,
     ).toBe(200);
     expect((await post('/load_objects.fcgi', { object: 'foo__rebuild' })).body.foo__rebuild).toEqual([
-      { id: '1', a: 'keep' },
+      { id: 1, a: 'keep' },
     ]);
     expect(foo.status).toBe(200);
   });
@@ -752,7 +752,7 @@ describe('review hardening', () => {
     const created = await post('/create_objects.fcgi', { object: 'users', values: [{ registration: '1', name: 'A' }] });
     const userId = (created.body.ids as number[])[0];
     await h.container.users.appendAccessLog({ event: '6', device_id: '1', user_id: String(userId), time: '1700000000' });
-    const users = (await post('/load_objects.fcgi', { object: 'users' })).body.users as { last_access: string }[];
-    expect(users[0].last_access).toBe('0');
+    const users = (await post('/load_objects.fcgi', { object: 'users' })).body.users as { last_access: number }[];
+    expect(users[0].last_access).toBe(0);
   });
 });

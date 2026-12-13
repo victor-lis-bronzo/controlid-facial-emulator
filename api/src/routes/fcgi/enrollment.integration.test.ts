@@ -231,7 +231,7 @@ describe('card', () => {
     });
     const cards = (await h.post('/load_objects.fcgi', { object: 'cards' })).body.cards;
     expect(cards).toHaveLength(1);
-    expect(cards[0]).toMatchObject({ value: '123456789', user_id: String(user) });
+    expect(cards[0]).toMatchObject({ value: 123456789, user_id: user });
   });
 
   it('async + not saved: pushes the card notification', async () => {
@@ -273,7 +273,7 @@ describe('pin and password', () => {
     expect((await request.result).body).toEqual({ success: true, user_id: a, device_id: DEVICE_ID, pin_value: '1324' });
     expect((await h.post('/load_objects.fcgi', { object: 'pins' })).body.pins[0]).toMatchObject({
       value: '1324',
-      user_id: String(a),
+      user_id: a,
     });
 
     request = await startSync({ type: 'pin', user_id: b, save: true });

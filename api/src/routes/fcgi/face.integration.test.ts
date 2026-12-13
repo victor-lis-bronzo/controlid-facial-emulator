@@ -49,7 +49,7 @@ describe('user_set_image (documented octet-stream form)', () => {
     expect(res.body.face_template).toBeUndefined(); // enroller.return_face_template is 0
 
     const user = (await h.post('/load_objects.fcgi', { object: 'users', where: { users: { id } } })).body.users[0];
-    expect(user.image_timestamp).toBe('1624997578');
+    expect(user.image_timestamp).toBe(1624997578);
     const got = await h.get(`/user_get_image.fcgi?user_id=${id}&get_timestamp=0`);
     expect(got.rawBytes.equals(photo(1))).toBe(true);
   });
@@ -244,7 +244,7 @@ describe('general.keep_user_image=0', () => {
     expect((await h.get('/user_list_images.fcgi')).body).toEqual({ user_ids: [] });
     expect((await h.get('/face_template_count_distinct.fcgi')).body).toEqual({ count: 1 });
     const user = (await h.post('/load_objects.fcgi', { object: 'users', where: { users: { id: a } } })).body.users[0];
-    expect(user.image_timestamp).toBe('555');
+    expect(user.image_timestamp).toBe(555);
     const template = (await h.binary('/face_template_extract.fcgi', photo(1))).body.face_template;
     expect((await h.post('/face_template_match.fcgi', { face_template: template })).body.match).toBe(true);
   });
@@ -434,12 +434,12 @@ describe('user_set_image_list / user_list_images / user_get_image_list', () => {
 
   it('image_timestamp follows set, destroy and the template operations consistently', async () => {
     const id = await h.createUser();
-    const ts = async (): Promise<string> =>
+    const ts = async (): Promise<number> =>
       (await h.post('/load_objects.fcgi', { object: 'users', where: { users: { id } } })).body.users[0].image_timestamp;
     await h.post('/user_set_image_list.fcgi', { user_images: [{ user_id: id, timestamp: 500, image: b64(photo(1)) }] });
-    expect(await ts()).toBe('500');
+    expect(await ts()).toBe(500);
     await h.post('/user_destroy_image.fcgi', { user_id: id });
-    expect(await ts()).toBe('0');
+    expect(await ts()).toBe(0);
     expect((await h.get('/face_template_count_distinct.fcgi')).body.count).toBe(0);
   });
 
@@ -513,7 +513,7 @@ describe('face templates', () => {
     });
     expect((await h.get('/face_template_count_distinct.fcgi')).body).toEqual({ count: 2 });
     const user = (await h.post('/load_objects.fcgi', { object: 'users', where: { users: { id: a } } })).body.users[0];
-    expect(user.image_timestamp).toBe('1700000000');
+    expect(user.image_timestamp).toBe(1700000000);
 
     expect((await h.post('/face_template_match.fcgi', { face_template: tA })).body).toEqual({
       match: true,
@@ -530,7 +530,7 @@ describe('face templates', () => {
     expect((await h.post('/face_template_match.fcgi', { face_template: tA })).body.match).toBe(false);
     expect(
       (await h.post('/load_objects.fcgi', { object: 'users', where: { users: { id: a } } })).body.users[0].image_timestamp,
-    ).toBe('0');
+    ).toBe(0);
 
     await h.post('/face_template_destroy.fcgi', { all: true });
     expect((await h.get('/face_template_count_distinct.fcgi')).body.count).toBe(0);

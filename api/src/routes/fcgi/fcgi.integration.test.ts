@@ -369,7 +369,7 @@ describe('objects / logs (Req 4.1, 4.2, 4.5)', () => {
     expect(loadResponse.statusCode).toBe(200);
     const loaded = loadResponse.json() as { templates: Record<string, unknown>[] };
     expect(loaded.templates.length).toBe(1);
-    expect(loaded.templates[0].user_id).toBe('1');
+    expect(loaded.templates[0].user_id).toBe(1);
 
     const modifyResponse = await harness.app.inject({
       method: 'POST',
@@ -425,7 +425,7 @@ describe('objects / logs (Req 4.1, 4.2, 4.5)', () => {
     expect(loadResponse.statusCode).toBe(200);
     const loaded = loadResponse.json() as { cards: Record<string, unknown>[] };
     expect(loaded.cards.length).toBe(1);
-    expect(loaded.cards[0].value).toBe('123456');
+    expect(loaded.cards[0].value).toBe(123456);
 
     const modifyResponse = await harness.app.inject({
       method: 'POST',
@@ -1048,7 +1048,7 @@ describe('objects / logs (Req 4.1, 4.2, 4.5)', () => {
     expect(loadResponse.statusCode).toBe(200);
     const loaded = loadResponse.json() as { alarm_zones: Record<string, unknown>[] };
     expect(loaded.alarm_zones.length).toBe(1);
-    expect(loaded.alarm_zones[0].zone).toBe('1');
+    expect(loaded.alarm_zones[0].zone).toBe(1);
 
     const modifyResponse = await harness.app.inject({
       method: 'POST',
@@ -1100,7 +1100,7 @@ describe('objects / logs (Req 4.1, 4.2, 4.5)', () => {
     expect(loadResponse.statusCode).toBe(200);
     const loaded = loadResponse.json() as { user_roles: Record<string, unknown>[] };
     expect(loaded.user_roles.length).toBe(1);
-    expect(loaded.user_roles[0].role).toBe('1');
+    expect(loaded.user_roles[0].role).toBe(1);
 
     const modifyResponse = await harness.app.inject({
       method: 'POST',
@@ -1330,7 +1330,7 @@ describe('objects / logs (Req 4.1, 4.2, 4.5)', () => {
     expect(loadResponse.statusCode).toBe(200);
     const loaded = loadResponse.json() as { time_spans: Record<string, unknown>[] };
     expect(loaded.time_spans.length).toBe(1);
-    expect(loaded.time_spans[0].time_zone_id).toBe('1');
+    expect(loaded.time_spans[0].time_zone_id).toBe(1);
 
     const modifyResponse = await harness.app.inject({
       method: 'POST',
@@ -1382,7 +1382,7 @@ describe('objects / logs (Req 4.1, 4.2, 4.5)', () => {
     expect(loadResponse.statusCode).toBe(200);
     const loaded = loadResponse.json() as { contingency_cards: Record<string, unknown>[] };
     expect(loaded.contingency_cards.length).toBe(1);
-    expect(loaded.contingency_cards[0].value).toBe('123456');
+    expect(loaded.contingency_cards[0].value).toBe(123456);
 
     const modifyResponse = await harness.app.inject({
       method: 'POST',
@@ -1499,7 +1499,7 @@ describe('objects / logs (Req 4.1, 4.2, 4.5)', () => {
     expect(loadResponse.statusCode).toBe(200);
     const loaded = loadResponse.json() as { alarm_logs: Record<string, unknown>[] };
     expect(loaded.alarm_logs.length).toBe(1);
-    expect(loaded.alarm_logs[0].cause).toBe('3');
+    expect(loaded.alarm_logs[0].cause).toBe(3);
 
     const modifyResponse = await harness.app.inject({
       method: 'POST',
@@ -1603,7 +1603,7 @@ describe('objects / logs (Req 4.1, 4.2, 4.5)', () => {
     expect(loadResponse.statusCode).toBe(200);
     const loaded = loadResponse.json() as { catra_infos: Record<string, unknown>[] };
     expect(loaded.catra_infos.length).toBe(1);
-    expect(loaded.catra_infos[0].left_turns).toBe('10');
+    expect(loaded.catra_infos[0].left_turns).toBe(10);
 
     const modifyResponse = await harness.app.inject({
       method: 'POST',
@@ -1927,7 +1927,7 @@ describe('objects / logs (Req 4.1, 4.2, 4.5)', () => {
     expect(loadResponse.statusCode).toBe(200);
     const loaded = loadResponse.json() as { custom_thresholds: Record<string, unknown>[] };
     expect(loaded.custom_thresholds.length).toBe(1);
-    expect(loaded.custom_thresholds[0].threshold).toBe('50');
+    expect(loaded.custom_thresholds[0].threshold).toBe(50);
 
     const modifyResponse = await harness.app.inject({
       method: 'POST',
@@ -1996,7 +1996,7 @@ describe('objects / logs (Req 4.1, 4.2, 4.5)', () => {
     expect(loadResponse.statusCode).toBe(200);
     const loaded = loadResponse.json() as { user_groups: Record<string, unknown>[] };
     expect(loaded.user_groups.length).toBe(1);
-    expect(loaded.user_groups[0].group_id).toBe(String(groupId));
+    expect(loaded.user_groups[0].group_id).toBe(groupId);
 
     // visible from the admin-panel too — same underlying table
     const groupView = await harness.app.inject({
@@ -2193,7 +2193,7 @@ describe('objects / logs (Req 4.1, 4.2, 4.5)', () => {
     expect(loadResponse.statusCode).toBe(200);
     const loaded = loadResponse.json() as { portal_access_rules: Record<string, unknown>[] };
     expect(loaded.portal_access_rules.length).toBe(1);
-    expect(loaded.portal_access_rules[0].access_rule_id).toBe(String(ruleId));
+    expect(loaded.portal_access_rules[0].access_rule_id).toBe(ruleId);
 
     const destroyResponse = await harness.app.inject({
       method: 'POST',
@@ -2282,7 +2282,7 @@ describe('objects / logs (Req 4.1, 4.2, 4.5)', () => {
     expect(loadResponse.statusCode).toBe(200);
     const loaded = loadResponse.json() as { group_access_rules: Record<string, unknown>[] };
     expect(loaded.group_access_rules.length).toBe(1);
-    expect(loaded.group_access_rules[0].access_rule_id).toBe(String(ruleId));
+    expect(loaded.group_access_rules[0].access_rule_id).toBe(ruleId);
 
     const destroyResponse = await harness.app.inject({
       method: 'POST',
@@ -2376,7 +2376,7 @@ describe('objects / logs (Req 4.1, 4.2, 4.5)', () => {
     expect(loadResponse.statusCode).toBe(200);
     const loaded = loadResponse.json() as { access_rule_time_zones: Record<string, unknown>[] };
     expect(loaded.access_rule_time_zones.length).toBe(1);
-    expect(loaded.access_rule_time_zones[0].access_rule_id).toBe(String(ruleId));
+    expect(loaded.access_rule_time_zones[0].access_rule_id).toBe(ruleId);
 
     const destroyResponse = await harness.app.inject({
       method: 'POST',
@@ -2419,7 +2419,7 @@ describe('objects / logs (Req 4.1, 4.2, 4.5)', () => {
     expect(loadResponse.statusCode).toBe(200);
     const loaded = loadResponse.json() as { user_access_rules: Record<string, unknown>[] };
     expect(loaded.user_access_rules.length).toBe(1);
-    expect(loaded.user_access_rules[0].access_rule_id).toBe('1');
+    expect(loaded.user_access_rules[0].access_rule_id).toBe(1);
 
     const modifyResponse = await harness.app.inject({
       method: 'POST',
@@ -2471,7 +2471,7 @@ describe('objects / logs (Req 4.1, 4.2, 4.5)', () => {
     expect(loadResponse.statusCode).toBe(200);
     const loaded = loadResponse.json() as { access_log_access_rules: Record<string, unknown>[] };
     expect(loaded.access_log_access_rules.length).toBe(1);
-    expect(loaded.access_log_access_rules[0].access_rule_id).toBe('1');
+    expect(loaded.access_log_access_rules[0].access_rule_id).toBe(1);
 
     const modifyResponse = await harness.app.inject({
       method: 'POST',
@@ -2527,7 +2527,7 @@ describe('objects / logs (Req 4.1, 4.2, 4.5)', () => {
     expect(loadResponse.statusCode).toBe(200);
     const loaded = loadResponse.json() as { portal_actions: Record<string, unknown>[] };
     expect(loaded.portal_actions.length).toBe(1);
-    expect(loaded.portal_actions[0].action_id).toBe('1');
+    expect(loaded.portal_actions[0].action_id).toBe(1);
 
     const modifyResponse = await harness.app.inject({
       method: 'POST',
@@ -2579,7 +2579,7 @@ describe('objects / logs (Req 4.1, 4.2, 4.5)', () => {
     expect(loadResponse.statusCode).toBe(200);
     const loaded = loadResponse.json() as { alarm_zone_time_zones: Record<string, unknown>[] };
     expect(loaded.alarm_zone_time_zones.length).toBe(1);
-    expect(loaded.alarm_zone_time_zones[0].time_zone_id).toBe('1');
+    expect(loaded.alarm_zone_time_zones[0].time_zone_id).toBe(1);
 
     const modifyResponse = await harness.app.inject({
       method: 'POST',
@@ -2635,7 +2635,7 @@ describe('objects / logs (Req 4.1, 4.2, 4.5)', () => {
     expect(loadResponse.statusCode).toBe(200);
     const loaded = loadResponse.json() as { contingency_card_access_rules: Record<string, unknown>[] };
     expect(loaded.contingency_card_access_rules.length).toBe(1);
-    expect(loaded.contingency_card_access_rules[0].access_rule_id).toBe('5');
+    expect(loaded.contingency_card_access_rules[0].access_rule_id).toBe(5);
 
     const modifyResponse = await harness.app.inject({
       method: 'POST',
@@ -2691,7 +2691,7 @@ describe('objects / logs (Req 4.1, 4.2, 4.5)', () => {
     expect(loadResponse.statusCode).toBe(200);
     const loaded = loadResponse.json() as { area_access_rules: Record<string, unknown>[] };
     expect(loaded.area_access_rules.length).toBe(1);
-    expect(loaded.area_access_rules[0].access_rule_id).toBe('1');
+    expect(loaded.area_access_rules[0].access_rule_id).toBe(1);
 
     const modifyResponse = await harness.app.inject({
       method: 'POST',

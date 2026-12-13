@@ -23,6 +23,10 @@ afterEach(async () => {
 });
 
 const DEVICE_ID = 478435;
+
+// dao payloads keep string values (as the Monitor docs show), /load_objects.fcgi returns typed JSON.
+const stringified = (row: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v === null ? v : String(v)]));
 const NOW_S = 1_700_000_000;
 
 describe('dao: object_changes of access_logs, templates, cards and alarm_logs', () => {
@@ -34,11 +38,11 @@ describe('dao: object_changes of access_logs, templates, cards and alarm_logs', 
     expect(dao).toHaveLength(1);
     expect(dao[0]?.url).toBe('http://192.168.0.20:8000/api/notifications/dao');
     expect(dao[0]?.body).toEqual({
-      object_changes: [{ object: 'cards', type: 'inserted', values: row }],
+      object_changes: [{ object: 'cards', type: 'inserted', values: stringified(row) }],
       device_id: DEVICE_ID,
       time: NOW_S,
     });
-    expect(row).toMatchObject({ value: '1234', user_id: '5' });
+    expect(row).toMatchObject({ value: 1234, user_id: 5 });
   });
 
   it('reports updated and deleted cards, and templates', async () => {
@@ -58,8 +62,8 @@ describe('dao: object_changes of access_logs, templates, cards and alarm_logs', 
       ['cards', 'deleted'],
       ['templates', 'inserted'],
     ]);
-    expect(dao[1]?.body.object_changes[0].values).toEqual(updatedRow);
-    expect(dao[2]?.body.object_changes[0].values).toEqual(updatedRow);
+    expect(dao[1]?.body.object_changes[0].values).toEqual(stringified(updatedRow));
+    expect(dao[2]?.body.object_changes[0].values).toEqual(stringified(updatedRow));
     expect(dao[3]?.body.object_changes[0].values).toMatchObject({ template: 'AAEC', user_id: '5' });
   });
 
@@ -324,7 +328,7 @@ describe('door', () => {
     const [open] = await h.pushesTo('door');
     const events = (await h.post('/load_objects.fcgi', { object: 'access_events' })).body.access_events;
     expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({ event: 'door', type: 'OPEN', device_id: String(DEVICE_ID) });
+    expect(events[0]).toMatchObject({ event: 'door', type: 'OPEN', device_id: DEVICE_ID });
     expect(open?.body).toEqual({
       door: { id: 1, open: true },
       access_event_id: Number(events[0].id),

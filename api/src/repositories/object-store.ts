@@ -135,8 +135,13 @@ export interface LoadOptions {
   order?: (string | { object?: string; field: string })[];
   /** Fields to group by (SQL GROUP BY). */
   group?: (string | { object?: string; field: string })[];
-  /** `LEFT` or `INNER`; accepted for compatibility, cross-object joins are not supported. */
+  /** `LEFT` or `INNER`; applies to joined `fields`. */
   join?: string;
+  /**
+   * Return the fields the docs type as int / int64 / bool as JSON numbers (what the
+   * device does on the wire). Internal callers keep the stringified records.
+   */
+  typed?: boolean;
 }
 
 /** Result of a {@link ObjectStore.create} call. */
@@ -745,18 +750,57 @@ export class ObjectStore {
   }
 
   /**
+   * Turn the stringified integer fields of wire records into JSON numbers. Only exact
+   * safe integers are converted: `''`, `null` and values beyond 2^53 (`cards.value` up
+   * to 2^64-1) stay as they are.
+   */
+  private typedRecords(object: string, rows: Record<string, unknown>[]): Record<string, unknown>[] {
+    const isNumber = (owner: string, wire: string): boolean => {
+      const documented = Object.hasOwn(DOCUMENTED_OBJECTS, owner) ? DOCUMENTED_OBJECTS[owner] : undefined;
+      const type = documented?.[wire]?.type;
+      if (documented !== undefined) {
+        return type === 'i' || type === 'l' || type === 'b';
+      }
+      return this.definition(owner).columns[wire]?.numeric === true;
+    };
+    const check = (key: string): boolean => {
+      const dot = key.indexOf('.');
+      return dot === -1 ? isNumber(object, key) : isNumber(key.slice(0, dot), key.slice(dot + 1));
+    };
+    return rows.map((row) =>
+      Object.fromEntries(
+        Object.entries(row).map(([wire, value]) => {
+          if (typeof value === 'string' && check(wire) && INTEGER_TEXT.test(value)) {
+            const n = Number(value);
+            return [wire, Number.isSafeInteger(n) ? n : value];
+          }
+          return [wire, value];
+        }),
+      ),
+    );
+  }
+
+  /**
    * `load_objects` with `fields` that read a joined object (`{ object, field }`).
    * The joined object is reached through the foreign key the current object carries
-   * (`time_spans.time_zone_id` → `time_zones.id`, the `<singular>_id` convention). The
-   * answer holds one array per object, aligned row by row: the loaded object's rows, then
-   * the joined fields of the matching row of each other object (`{}` when there is none
-   * under a `LEFT` join; such rows are dropped under `INNER`). Filtering or ordering by a
-   * joined object stays unsupported.
+   * (`time_spans.time_zone_id` → `time_zones.id`, the `<singular>_id` convention). Each
+   * row of the loaded object carries the joined columns under flat `"object.field"` keys
+   * (`null` when there is no match under a `LEFT` join; such rows are dropped under
+   * `INNER`). Filtering or ordering by a joined object stays unsupported.
    */
   async loadWithJoins(
     object: string,
     filters: unknown,
     options: LoadOptions = {},
+  ): Promise<Record<string, Record<string, unknown>[]>> {
+    const result = await this.loadJoined(object, filters, options);
+    return options.typed === true ? { [object]: this.typedRecords(object, result[object]) } : result;
+  }
+
+  private async loadJoined(
+    object: string,
+    filters: unknown,
+    options: LoadOptions,
   ): Promise<Record<string, Record<string, unknown>[]>> {
     const entries = options.fields ?? [];
     const joined = new Map<string, string[]>();
@@ -771,6 +815,7 @@ export class ObjectStore {
     if (joined.size === 0) {
       return { [object]: await this.load(object, filters, options) };
     }
+
 
     const def = this.definition(object);
     const links = new Map<string, string>();
@@ -802,9 +847,6 @@ export class ObjectStore {
     };
     const inner = options.join === 'INNER';
     const out: Record<string, Record<string, unknown>[]> = { [object]: [] };
-    for (const other of joined.keys()) {
-      out[other] = [];
-    }
     for (const row of rows) {
       const matches = new Map<string, Record<string, unknown> | null>();
       for (const [other, link] of links) {
@@ -813,11 +855,14 @@ export class ObjectStore {
       if (inner && [...matches.values()].some((m) => m === null)) {
         continue;
       }
-      out[object].push(Object.fromEntries(own.map((f) => [f, row[f]])));
+      const record: Record<string, unknown> = Object.fromEntries(own.map((f) => [f, row[f]]));
       for (const [other, otherFields] of joined) {
         const match = matches.get(other) ?? null;
-        out[other].push(match === null ? {} : Object.fromEntries(otherFields.map((f) => [f, match[f]])));
+        for (const f of otherFields) {
+          record[`${other}.${f}`] = match === null ? null : match[f];
+        }
       }
+      out[object].push(record);
     }
     return out;
   }

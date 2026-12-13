@@ -103,6 +103,8 @@ export interface EnrollmentDeps {
   deviceId: number;
   deviceModel: DeviceModel;
   schedule: Schedule;
+  /** The photo the camera takes when an `auto` face enrollment captures by itself (a JPEG). */
+  autoCapture?: () => Buffer;
 }
 
 export class EnrollmentService {
@@ -183,6 +185,8 @@ export class EnrollmentService {
     }
 
     const kind = type as Pending['type'];
+    const countdown = optionalInt(input, 'countdown', 0, 60);
+    const autoDelayMs = kind === 'face' && input.auto === true ? (countdown ?? 5) * 1000 : null;
     return new Promise<Record<string, unknown>>((resolve) => {
       const cancelTimer = this.deps.schedule(() => {
         this.end('TIMEOUT');
@@ -202,6 +206,23 @@ export class EnrollmentService {
       };
       if (!sync) {
         resolve({});
+      }
+      // `auto`: the device captures the face by itself once the countdown ends (#168).
+      const current = this.pending;
+      if (autoDelayMs !== null && this.deps.autoCapture !== undefined) {
+        const capture = this.deps.autoCapture;
+        const stopTimeout = cancelTimer;
+        const cancelAuto = this.deps.schedule(() => {
+          if (this.pending === current) {
+            this.complete({ image: capture() }).catch(() => {
+              this.end('UNKNOWN'); // the capture was unusable: the enrollment fails instead of hanging
+            });
+          }
+        }, autoDelayMs);
+        current.cancelTimer = () => {
+          stopTimeout();
+          cancelAuto();
+        };
       }
     });
   }

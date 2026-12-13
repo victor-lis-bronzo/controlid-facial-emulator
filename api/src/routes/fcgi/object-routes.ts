@@ -202,6 +202,7 @@ export async function registerObjectRoutes(
       if (body.join !== undefined && body.join !== null) {
         options.join = String(body.join);
       }
+      options.typed = true; // the device answers integer fields as JSON numbers (#165)
       // Unrecognized filter keys throw a repo ValidationError → 400 (Req 4.5).
       const result = await container.objectStore.loadWithJoins(object, where, options);
       reply.type('application/json');

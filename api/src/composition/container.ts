@@ -56,6 +56,7 @@ import { ExportService } from '../services/export-service.js';
 import { OemService } from '../services/oem-service.js';
 import { DeviceHardware, defaultSchedule, type Schedule } from '../services/device-hardware.js';
 import { DiagnosticsService } from '../services/diagnostics-service.js';
+import { syntheticPng } from '../services/image-utils.js';
 import { MonitorHeartbeat } from '../services/monitor-heartbeat.js';
 import { OnlineClientService } from '../services/online-client-service.js';
 import { PushClientService } from '../services/push-client-service.js';
@@ -186,7 +187,8 @@ export function buildContainer(
     password: resolved.password,
   });
   const ntp = new NtpService(deviceState);
-  const sessions = new SessionService(db, clock.now);
+  // Sessions run on the host clock: moving the device clock (set_system_time) must not expire them (#167).
+  const sessions = new SessionService(db, overrides.now ?? Date.now);
   const logger = new InterceptionLogger(db);
 
   const pushEngine = new PushEngine({
@@ -323,6 +325,8 @@ export function buildContainer(
     deviceId: resolved.deviceId,
     deviceModel: resolved.deviceModel,
     schedule: overrides.hardwareSchedule ?? defaultSchedule,
+    // The camera's idle frame is a 1x1 blank; an automatic capture needs a face-sized frame.
+    autoCapture: () => syntheticPng(320, 320, 1),
   });
   const accessControl = new AccessControlService({
     config,

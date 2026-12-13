@@ -56,6 +56,16 @@ export class ManualSchedule {
     return [...this.entries].map((e) => e.ms);
   }
 
+  /** Fire only the armed timers with this delay (ms), leaving the others armed. */
+  async fireDelay(ms: number): Promise<void> {
+    for (const entry of [...this.entries].filter((e) => e.ms === ms)) {
+      this.entries.delete(entry);
+      entry.fn();
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
   /** Fire every armed timer once (timers armed meanwhile stay armed). */
   async fireAll(): Promise<void> {
     const due = [...this.entries];

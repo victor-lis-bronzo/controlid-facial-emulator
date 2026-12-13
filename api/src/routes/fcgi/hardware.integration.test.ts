@@ -83,7 +83,7 @@ describe('execute_actions.fcgi + doors_state.fcgi', () => {
 
     const logs = await accessLogs();
     expect(logs).toHaveLength(1);
-    expect(logs[0]).toMatchObject({ event: '10', user_id: '0', portal_id: '1' });
+    expect(logs[0]).toMatchObject({ event: 10, user_id: 0, portal_id: 1 });
 
     clock += 2999;
     expect((await post('/doors_state.fcgi')).body.doors[0].open).toBe(true);
@@ -113,7 +113,7 @@ describe('execute_actions.fcgi + doors_state.fcgi', () => {
     }
     await post('/execute_actions.fcgi', door(1, ', reason=2'));
     const events = (await accessLogs()).map((l) => l.event);
-    expect(events).toEqual(['10', '7', '11', '12', '11']);
+    expect(events).toEqual([10, 7, 11, 12, 11]);
     expect((await post('/doors_state.fcgi')).body.sec_boxes).toEqual([{ id: 65793, open: true }]);
     clock += 1001;
     expect((await post('/doors_state.fcgi')).body.sec_boxes).toEqual([{ id: 65793, open: false }]);
@@ -408,7 +408,7 @@ describe('buzzer_buzz / message_to_screen / remote_user_authorization', () => {
     expect(res).toMatchObject({ status: 200, body: {} });
     const logs = await accessLogs();
     expect(logs).toHaveLength(1);
-    expect(logs[0]).toMatchObject({ event: '7', user_id: '6', portal_id: '1' });
+    expect(logs[0]).toMatchObject({ event: 7, user_id: 6, portal_id: 1 });
     expect((await post('/doors_state.fcgi')).body.doors[0].open).toBe(true);
     const state = (await call('GET', '/api/hardware/state', undefined, false)).body;
     expect(state.screen).toMatchObject({ message: 'Brian Cox', source: 'remote_user_authorization' });
@@ -469,7 +469,7 @@ describe('alarm_status.fcgi', () => {
     expect((await post('/alarm_status.fcgi', { stop: true })).body).toEqual({});
     expect((await post('/alarm_status.fcgi')).body).toEqual({ active: false, cause: 0 });
     const logs = await alarmLogs();
-    expect(logs.map((l) => [l.event, l.cause])).toEqual([['1', '9'], ['2', '9']]);
+    expect(logs.map((l) => [l.event, l.cause])).toEqual([[1, 9], [2, 9]]);
     expect(Number(logs[0]?.time)).toBe(Math.floor(clock / 1000));
   });
 
@@ -502,7 +502,7 @@ describe('alarm_status.fcgi', () => {
     });
     await call('POST', '/api/hardware/door-sensor', { door: 1, open: true }, false);
     expect((await post('/alarm_status.fcgi')).body).toEqual({ active: true, cause: 7 });
-    expect((await alarmLogs())[0]).toMatchObject({ event: '1', cause: '7', door_id: '1' });
+    expect((await alarmLogs())[0]).toMatchObject({ event: 1, cause: 7, door_id: 1 });
   });
 
   it('door left open past the delay after the relay closes raises cause 6, not 7', async () => {
