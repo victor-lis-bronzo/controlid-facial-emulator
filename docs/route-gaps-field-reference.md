@@ -61,13 +61,6 @@ stored/wire-shaped as text, matching the device's stringified wire format).
 | value | string | yes (unique) | — | QR content |
 | user_id | int64 | yes | — | FK `users.id` |
 
-## uhf_tags
-
-| Field | Type | Required | Default | Notes |
-|---|---|---|---|---|
-| id | int64 | yes | — | PK |
-| value | string | yes (unique) | — | tag value |
-| user_id | int64 | yes | — | FK `users.id` |
 
 ## pins
 
@@ -244,15 +237,6 @@ real schema — see correction note below.
 | area_id | int | yes | — | FK `areas.id`; composite PK |
 | access_rule_id | int | yes | — | FK `access_rules.id` |
 
-## catra_infos
-
-| Field | Type | Required | Default | Notes |
-|---|---|---|---|---|
-| id | int | no | — | turnstile identifier |
-| left_turns | int64 | no | — | |
-| right_turns | int64 | no | — | |
-| entrance_turns | int64 | no | — | |
-| exit_turns | int64 | no | — | |
 
 ## log_types
 

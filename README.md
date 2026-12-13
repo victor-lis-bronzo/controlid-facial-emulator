@@ -87,9 +87,13 @@ documented default, so the container runs with zero configuration.
 | `EMULATOR_DEVICE_SERIAL` | Serial reported by `system_information.fcgi` and used in the AFD file name | string                | `IDFC`/`IDFM` + the device id padded to 10 digits |
 | `EMULATOR_FIRMWARE_VERSION` | Firmware version reported by `system_information.fcgi` and used by the OEM firmware rules | `major.minor.patch` | `6.24.0` (idface) / `7.14.0` (idface-max) |
 
-Only the **iDFace** and **iDFace Max** models are emulated; configuration parameters and
-endpoints that exist only for other products (catra, OSDP readers, SecBox / dual-sided
-devices, UHF, opening times) are out of scope and not implemented.
+**Scope: facial readers only.** The emulator covers the Control iD facial line — **iDFace**
+(firmware V6/V8) and **iDFace Max** (V7/V8), including the Lite/Pro face-capacity tiers.
+What the device *decides* (granting or denying access, real face matching, relay hardware)
+is mocked; the HTTP contract — paths, fields, responses and the Monitor / Push / Online
+payloads sent to the external system — is reproduced. Anything that exists only on other
+products (turnstiles / `catra`, UHF, OSDP, fingerprint readers, iDBlock/iDFlex/iDAccess) is
+permanently out of scope and not implemented (see [ADR 0003](docs/adr/0003-facial-readers-only-scope.md)).
 
 > **Security note.** The default `admin`/`admin` credentials mirror the device defaults for
 > fidelity. This is a development tool — do not expose it to untrusted networks.
@@ -439,7 +443,7 @@ is called out here so you can distinguish emulated behavior from the reference:
   image) and `users.last_access` (set on a granted simulated access) are maintained.
 - **Required fields are not enforced.** The docs mark most fields "(obrigatório)"; the
   emulator enforces them only where the column is `NOT NULL` in its schema (and the
-  documented uniqueness: `cards`/`qrcodes`/`uhf_tags`/`pins` `value`, `pins.user_id`).
+  documented uniqueness: `cards`/`qrcodes`/`pins` `value`, `pins.user_id`).
   Relationships between objects (`portals.area_*_id`, `cards.user_id`, ...) are not checked
   for existence, except for the tables shared with the control panel (`user_groups`,
   `portal_access_rules`, `group_access_rules`, `access_rule_time_zones`).
@@ -460,7 +464,7 @@ is called out here so you can distinguish emulated behavior from the reference:
   ignored and all constraints are ANDed. `limit`/`offset` and the `IN` list cap (999) follow
   the docs.
 - **Legacy databases and uniqueness.** When a persisted database from an older release
-  already holds duplicate `cards`/`qrcodes`/`uhf_tags` values or duplicate `pins`
+  already holds duplicate `cards`/`qrcodes` values or duplicate `pins`
   values/`user_id`s, the documented unique index cannot be created; the emulator boots
   anyway, silently skips that index and keeps the duplicates (new databases are enforced).
 - **`users.image_path` is not on the wire.** The stored image path is internal; it is no

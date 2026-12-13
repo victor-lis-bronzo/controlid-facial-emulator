@@ -44,7 +44,7 @@ behind `export_audit_logs.fcgi`):
 - `timeZones`: Named weekly schedules built from time ranges (backs `/api/admin/time-zones`; no WebGUI section yet).
 - `accessRules`: Compositions associating Groups, Time Zones, and Portals (backs `/api/admin/access-rules`; no WebGUI section yet).
 
-The official Access API documents ~40 object types in total; only 6 of them
+Scope is facial readers only ([ADR 0003](adr/0003-facial-readers-only-scope.md)). The Access API documents ~40 object types in total, of which the facial readers use a subset; only 6 of them
 (`users`, `groups`, `portals`, `time_zones`, `access_rules`, `access_logs`)
 are implemented today. The full object-by-object breakdown, and the
 remaining action endpoints, are tracked in

@@ -49,10 +49,6 @@ describe('documented constraints, defaults and lookups', () => {
     await expect(store.create('qrcodes', [{ value: 'abc', user_id: '2' }])).rejects.toThrowError(
       ValidationError,
     );
-    await store.create('uhf_tags', [{ value: 'CAFE', user_id: '1' }]);
-    await expect(store.create('uhf_tags', [{ value: 'CAFE', user_id: '2' }])).rejects.toThrowError(
-      ValidationError,
-    );
     await store.create('pins', [{ value: '1111', user_id: '1' }]);
     await expect(store.create('pins', [{ value: '1111', user_id: '2' }])).rejects.toThrowError(
       ValidationError,

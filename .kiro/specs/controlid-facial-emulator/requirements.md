@@ -2,6 +2,8 @@
 
 ## Introduction
 
+> **Scope (ADR 0003):** facial readers only — iDFace and iDFace Max. Turnstile, UHF, OSDP and fingerprint features are out of scope.
+
 The Control-iD Facial Emulator is an open-source, "plug and play" service that simulates the behavior of Control-iD facial access control readers. It is intended to let developers integrate against a Control-iD-compatible device without physical hardware, by faithfully reproducing the device's HTTP (`.fcgi`) REST API, its configuration persistence, and its proactive Push/webhook communication.
 
 The emulator ships as a single lightweight Docker container that serves both a REST API and a static web-based control panel. The control panel lets a developer trigger simulated access events (authorized, denied, keep-alive) and inspect an interception log of received requests and dispatched webhooks, removing the need for external tools such as Postman to drive the emulator. Configuration submitted by integrating clients (for example, the push server target) is persisted so that subsequent webhooks are dispatched to the most recently configured destination.

@@ -109,12 +109,6 @@ export const qrcodes = sqliteTable('qrcodes', {
   userId: text('user_id').notNull(),
 });
 
-export const uhfTags = sqliteTable('uhf_tags', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  value: text('value').notNull().unique(),
-  userId: text('user_id').notNull(),
-});
-
 export const pins = sqliteTable('pins', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   value: text('value').notNull().unique(),
@@ -217,14 +211,6 @@ export const devices = sqliteTable('devices', {
   name: text('name').notNull(),
   ip: text('ip').notNull(),
   publicKey: text('public_key').notNull().default(''), // device-managed
-});
-
-export const catraInfos = sqliteTable('catra_infos', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  leftTurns: text('left_turns'),
-  rightTurns: text('right_turns'),
-  entranceTurns: text('entrance_turns'),
-  exitTurns: text('exit_turns'),
 });
 
 export const logTypes = sqliteTable('log_types', {

@@ -28,7 +28,6 @@ const SPEC: Record<string, string> = {
     'id:i name:s size:i format:s parities:s parities_calculation_order:s ' +
     'inverted_facility:i inverted_card:i',
   qrcodes: 'id:l value:s* user_id:l',
-  uhf_tags: 'id:l value:s* user_id:l',
   pins: 'id:l value:s* user_id:l* pin_type:i',
   alarm_zones: 'zone:i enabled:i active_level:i alarm_delay:i',
   user_roles: 'user_id:l role:i',
@@ -60,7 +59,6 @@ const SPEC: Record<string, string> = {
   devices: 'id:l name:s ip:s public_key:x',
   user_access_rules: 'user_id:i access_rule_id:i',
   area_access_rules: 'area_id:i access_rule_id:i',
-  catra_infos: 'id:i left_turns:l right_turns:l entrance_turns:l exit_turns:l',
   log_types: 'id:i name:s',
   sec_boxs:
     'id:l version:i name:s enabled:b relay_timeout:i door_sensor_enabled:b door_sensor_idle:b ' +
