@@ -61,6 +61,7 @@ import {
   type ColumnDefinition,
   type ObjectDefinition,
 } from './object-registry.js';
+import { compareForOrder, matches, type CrossCondition } from './cross-object.js';
 
 /** SQL table names backing the built-in objects (never droppable as custom). */
 const BUILT_IN_TABLES = new Set(
@@ -802,6 +803,16 @@ export class ObjectStore {
     filters: unknown,
     options: LoadOptions,
   ): Promise<Record<string, Record<string, unknown>[]>> {
+    const cross = this.splitCrossWhere(object, filters);
+    const otherOf = (e: string | { object?: string; field: string }): string | undefined =>
+      typeof e === 'string' || e.object === undefined || e.object === object ? undefined : e.object;
+    if (
+      cross.conditions.length > 0 ||
+      (options.order ?? []).some((e) => otherOf(e) !== undefined) ||
+      (options.group ?? []).some((e) => otherOf(e) !== undefined)
+    ) {
+      return this.loadCrossFiltered(object, cross, options);
+    }
     const entries = options.fields ?? [];
     const joined = new Map<string, string[]>();
     const own: string[] = [];
@@ -826,14 +837,7 @@ export class ObjectStore {
           throw new ValidationError(`Unrecognized field: '${f}'`, f);
         }
       }
-      const link = `${other.endsWith('s') ? other.slice(0, -1) : other}_id`;
-      if (def.columns[link] === undefined || otherDef.columns.id === undefined) {
-        throw new ValidationError(
-          `Cannot join '${other}' to '${object}': no '${link}' field links them`,
-          other,
-        );
-      }
-      links.set(other, link);
+      links.set(other, this.linkField(object, def, other, otherDef));
     }
 
     const rows = (await this.load(object, filters, { ...options, fields: undefined })) as Record<string, string>[];
@@ -865,6 +869,202 @@ export class ObjectStore {
       out[object].push(record);
     }
     return out;
+  }
+
+  /** The `<singular>_id` field of `object` that points at `other`, or a `400`. */
+  private linkField(
+    object: string,
+    def: ObjectDefinition,
+    other: string,
+    otherDef: ObjectDefinition,
+  ): string {
+    const link = `${other.endsWith('s') ? other.slice(0, -1) : other}_id`;
+    if (def.columns[link] === undefined || otherDef.columns.id === undefined) {
+      throw new ValidationError(
+        `Cannot join '${other}' to '${object}': no '${link}' field links them`,
+        other,
+      );
+    }
+    return link;
+  }
+
+  private isKnownObject(name: string): boolean {
+    try {
+      this.definition(name);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Split a `where` into what constrains the loaded object (returned as `own`, in a form
+   * {@link conditions} reads) and the constraints on other objects (nested form
+   * `{ other: { field: spec } }`, or array entries whose `object` is another object).
+   */
+  private splitCrossWhere(
+    object: string,
+    where: unknown,
+  ): { own: unknown; conditions: CrossCondition[] } {
+    const conditions: CrossCondition[] = [];
+    if (where === undefined || where === null || (!Array.isArray(where) && !isPlainObject(where))) {
+      return { own: where, conditions };
+    }
+    const def = this.definition(object);
+    const add = (other: string, field: string, spec: unknown): void => {
+      const specs: [string, unknown][] =
+        isPlainObject(spec) && !(spec instanceof Date)
+          ? Object.entries(spec)
+          : Array.isArray(spec)
+            ? [['IN', spec]]
+            : [['=', spec]];
+      for (const [op, value] of specs) {
+        const normalized = op.toUpperCase();
+        if (!OPERATORS.has(normalized)) {
+          throw new ValidationError(`Unsupported operator '${op}' on '${field}'`, field);
+        }
+        conditions.push({ object: other, field, op: normalized, value });
+      }
+    };
+    if (Array.isArray(where)) {
+      const own: unknown[] = [];
+      for (const item of where) {
+        if (isPlainObject(item) && typeof item.object === 'string' && item.object !== object && typeof item.field === 'string') {
+          add(item.object, item.field, { [typeof item.operator === 'string' ? item.operator : '=']: item.value });
+        } else {
+          own.push(item);
+        }
+      }
+      return { own, conditions };
+    }
+    const own: Record<string, unknown> = {};
+    for (const [key, spec] of Object.entries(where)) {
+      if (key === object && def.columns[object] === undefined && isPlainObject(spec)) {
+        Object.assign(own, spec);
+      } else if (def.columns[key] === undefined && isPlainObject(spec) && this.isKnownObject(key)) {
+        for (const [field, fieldSpec] of Object.entries(spec)) {
+          add(key, field, fieldSpec);
+        }
+      } else {
+        own[key] = spec;
+      }
+    }
+    return { own, conditions };
+  }
+
+  /**
+   * `load_objects` with `where`, `order` or `group` on a field of another object. The loaded
+   * rows are joined to that object through the `<singular>_id` link (as in {@link loadJoined}),
+   * then filtered, ordered, grouped and paged in memory, so `limit` / `offset` count the rows
+   * that survive the filter. A row with no match fails any constraint on the other object.
+   */
+  private async loadCrossFiltered(
+    object: string,
+    cross: { own: unknown; conditions: CrossCondition[] },
+    options: LoadOptions,
+  ): Promise<Record<string, Record<string, unknown>[]>> {
+    const def = this.definition(object);
+    type Entry = string | { object?: string; field: string };
+    const ref = (e: Entry): { object: string; field: string } =>
+      typeof e === 'string'
+        ? { object, field: e }
+        : { object: e.object ?? object, field: e.field };
+    const fields = (options.fields ?? []).map(ref);
+    const order = (options.order ?? []).filter((e) => e !== 'ascending' && e !== 'descending').map(ref);
+    const descending = [...(options.order ?? [])].reverse().find((e) => e === 'ascending' || e === 'descending') === 'descending';
+    const group = (options.group ?? []).map(ref);
+
+    const others = new Set<string>();
+    for (const r of [...fields, ...order, ...group, ...cross.conditions]) {
+      if (r.object !== object) {
+        others.add(r.object);
+      }
+      const d = this.definition(r.object);
+      if (d.columns[r.field] === undefined) {
+        throw new ValidationError(`Unrecognized field: '${r.field}'`, r.field);
+      }
+    }
+    const links = new Map<string, string>();
+    for (const other of others) {
+      links.set(other, this.linkField(object, def, other, this.definition(other)));
+    }
+    for (const c of cross.conditions) {
+      if ((c.op === 'IN' || c.op === 'NOT IN') && (!Array.isArray(c.value) || c.value.length > 999)) {
+        throw new ValidationError(`Operator ${c.op} on '${c.field}' needs an array of at most 999 elements`, c.field);
+      }
+    }
+    if (options.join !== undefined && options.join !== 'LEFT' && options.join !== 'INNER') {
+      throw new ValidationError("Field 'join' must be \"LEFT\" or \"INNER\".", 'join');
+    }
+    for (const [name, value] of [['limit', options.limit], ['offset', options.offset]] as const) {
+      if (value !== undefined && (!Number.isInteger(value) || value < 0)) {
+        throw new ValidationError(`Field '${name}' must be a non-negative integer.`, name);
+      }
+    }
+
+    const numeric = (owner: string, field: string): boolean => {
+      const col = this.definition(owner).columns[field];
+      return col.numeric === true || this.needsCast(owner, field, col);
+    };
+    const rows = (await this.load(object, cross.own, {})) as Record<string, unknown>[];
+    const cache = new Map<string, Record<string, unknown> | null>();
+    const lookup = async (other: string, id: unknown): Promise<Record<string, unknown> | null> => {
+      const key = `${other}:${String(id)}`;
+      if (!cache.has(key)) {
+        cache.set(key, id === undefined || id === null ? null : ((await this.load(other, { id }))[0] ?? null));
+      }
+      return cache.get(key) ?? null;
+    };
+
+    type Joined = { row: Record<string, unknown>; matched: Map<string, Record<string, unknown> | null> };
+    let kept: Joined[] = [];
+    for (const row of rows) {
+      const matched = new Map<string, Record<string, unknown> | null>();
+      for (const [other, link] of links) {
+        matched.set(other, await lookup(other, row[link]));
+      }
+      if (options.join === 'INNER' && [...matched.values()].some((m) => m === null)) {
+        continue;
+      }
+      kept.push({ row, matched });
+    }
+    const valueOf = (j: Joined, r: { object: string; field: string }): unknown =>
+      r.object === object ? j.row[r.field] : (j.matched.get(r.object)?.[r.field] ?? null);
+    kept = kept.filter((j) =>
+      cross.conditions.every((c) => {
+        const record = j.matched.get(c.object);
+        return record !== null && record !== undefined && matches(record[c.field], c.op, c.value, numeric(c.object, c.field));
+      }),
+    );
+    if (order.length > 0) {
+      kept.sort((a, b) => {
+        for (const r of order) {
+          const d = compareForOrder(valueOf(a, r), valueOf(b, r), numeric(r.object, r.field));
+          if (d !== 0) {
+            return descending ? -d : d;
+          }
+        }
+        return 0;
+      });
+    }
+    if (group.length > 0) {
+      const seen = new Set<string>();
+      kept = kept.filter((j) => {
+        const key = JSON.stringify(group.map((r) => valueOf(j, r) ?? null));
+        return seen.has(key) ? false : (seen.add(key), true);
+      });
+    }
+    if (options.limit !== undefined) {
+      kept = kept.slice(options.offset ?? 0, (options.offset ?? 0) + options.limit);
+    }
+    const result = kept.map((j) =>
+      options.fields === undefined
+        ? j.row
+        : Object.fromEntries(
+            fields.map((r) => [r.object === object ? r.field : `${r.object}.${r.field}`, valueOf(j, r)]),
+          ),
+    );
+    return { [object]: result };
   }
 
   /**

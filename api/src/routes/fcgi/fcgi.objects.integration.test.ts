@@ -396,7 +396,7 @@ describe('load_objects.fcgi parameters', () => {
         .status,
     ).toBe(400);
     expect(
-      (await post('/load_objects.fcgi', { object: 'access_logs', where: { users: { id: 1 } } })).status,
+      (await post('/load_objects.fcgi', { object: 'access_logs', where: { time_zones: { id: 1 } } })).status,
     ).toBe(400);
   });
 

@@ -68,7 +68,7 @@ from the Drizzle tables, and are diffed against the documented field list
 
 | Endpoint | Status |
 | --- | --- |
-| `create_objects` / `load_objects` / `modify_objects` / `destroy_objects` | implemented (`load_objects`: `where` nested/flat/array with operators, `fields`, `limit`, `offset`, `order`, `group`; cross-object `where`/`order`/`join` not supported) |
+| `create_objects` / `load_objects` / `modify_objects` / `destroy_objects` | implemented (`load_objects`: `where` nested/flat/array with operators, `fields`, `limit`, `offset`, `order`, `group`, `join`, and `where`/`order`/`group` on a linked object) |
 | `create_or_modify_objects` | implemented (#109) |
 | `user_hash_password` | implemented (#111) |
 | `object_metadata`, `object_add`, `object_remove`, `object_add_field`, `object_remove_fields`, `object_update_field` | implemented (#116) |
