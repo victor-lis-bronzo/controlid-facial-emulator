@@ -127,7 +127,20 @@ is called out here so you can distinguish emulated behavior from the reference:
 - **`system_information.fcgi` values.** Memory sizes, license counts, MAC (derived from the
   device id), IP / netmask / gateway / DNS, hostname, 802.1x block, `secbox_version` and
   `iDCloud_code` are fixed mock values. `daylight_savings_time_active` is derived from the
-  `general.daylight_savings_time_*` configuration and the device clock.
+  `general.daylight_savings_time_*` configuration and the device clock. The docs give no example
+  response for this endpoint, so the field set is inferred; the model and the firmware line come from
+  `EMULATOR_DEVICE_MODEL` / `EMULATOR_FIRMWARE_VERSION`, and the serial prefix is derived from them
+  (`EMULATOR_DEVICE_SERIAL` overrides only the serial string, not the model or the line).
+- **Event codes.** The docs list the access event types in an ordered list, so the numbering is
+  implicit by position (3 not identified, 6 denied, 7 granted, 10 opened by the API with no reason,
+  11 REX, 12 web, ...) and only 16-18 (iDAccess only) are numbered in the text; the mapping from the
+  `reason` of a remote opening to an event is not documented. The emulator uses 0/none = 10,
+  1 = 7, 2 = 11 and 3 = 12, and accepts 1-15 in `remote_user_authorization`; a client should not
+  rely on a mapping the docs do not state.
+- **Temperature.** The docs mention a temperature only as the `cpuTemperature` OID (`.6`, unit
+  T*1000 °C) of the SNMP support page, and the emulator has no SNMP agent (SNMP is settings only).
+  There is no body or access-event temperature in the docs, so the emulator exposes no temperature
+  field, configuration key or event.
 - **Reboot.** Only ends sessions, restarts the uptime counter and writes a `boot` audit
   entry; nothing is dispatched to the monitor. `reboot_recovery.fcgi` is a plain reboot
   (there is no real update mode).
