@@ -263,14 +263,14 @@ export interface AfdEmployer {
 }
 
 /** `EMULATOR_AFD_EMPLOYER_ID` / `_CEI` / `_NAME`; `undefined` when none is set. */
-function parseAfdEmployer(env: NodeJS.ProcessEnv): AfdEmployer | undefined {
+function parseAfdEmployer(env: Record<string, string | undefined>): AfdEmployer | undefined {
   const id = (env.EMULATOR_AFD_EMPLOYER_ID ?? '').trim();
   const cei = (env.EMULATOR_AFD_EMPLOYER_CEI ?? '').trim();
   const name = (env.EMULATOR_AFD_EMPLOYER_NAME ?? '').trim();
   if (id === '' && cei === '' && name === '') {
     return undefined;
   }
-  const digits = (raw: string): string => raw.replace(/[.\-\/\s]/g, '');
+  const digits = (raw: string): string => raw.replace(/[.\-/\s]/g, '');
   const document = digits(id);
   if (document !== '' && !/^(\d{11}|\d{14})$/.test(document)) {
     throw new BootstrapError(
