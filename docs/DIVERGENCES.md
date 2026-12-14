@@ -78,11 +78,14 @@ is called out here so you can distinguish emulated behavior from the reference:
   for objects without an `id` (join tables, `alarm_zones.zone`, `user_roles.user_id`) the
   documented key columns. The response counts every processed record as one change,
   including records that existed and were left as-is. The whole call is atomic.
-- **`load_objects.fcgi` limits.** Constraints on other objects, ordering/grouping by another
-  object's field, and `join` (accepted, validated, ignored) are not supported — such a
-  `where`/`order` returns `400`. In the array form of `where`, `connector` strings are
-  ignored and all constraints are ANDed. `limit`/`offset` and the `IN` list cap (999) follow
-  the docs.
+- **`load_objects.fcgi` limits.** `where` (nested or array form), `order` and `group` accept a
+  field of another object, and `join` (`LEFT` / `INNER`) is honoured, when the loaded object carries
+  the `<singular>_id` field that links the two (see the `fields` note further down). Without
+  that link they answer `400`. A row without a match fails any constraint on the other object, and
+  sorts first under an ascending `order` on it. Such requests are filtered, ordered, grouped and paged
+  in memory (`limit` / `offset` count the rows left after the filter). In the array form of `where`,
+  `connector` strings are ignored and all constraints are ANDed. `limit`/`offset` and the `IN` list
+  cap (999) follow the docs.
 - **Legacy databases and uniqueness.** When a persisted database from an older release
   already holds duplicate `cards`/`qrcodes` values or duplicate `pins`
   values/`user_id`s, the documented unique index cannot be created; the emulator boots
@@ -338,8 +341,8 @@ is called out here so you can distinguish emulated behavior from the reference:
     object carries its `<singular>_id` field (`time_spans` + `time_zones`). Each row of the loaded
     object gets the joined columns under flat `"object.field"` keys (`time_zones.name`), `null` when
     nothing matches under `LEFT`; `INNER` drops such rows. The docs do not show the response shape;
-    this follows what star-condomine reads from physical readers. Where /
-    order by another object stays unsupported.
+    this follows what star-condomine reads from physical readers. Constraints, `order` and
+    `group` on the other object work through the same link (see "`load_objects.fcgi` limits").
   - `user_set_image_list` accepts a body for images of up to 2 MB once base64-encoded (about
     2.8 MB of JSON); larger bodies answer `413`.
 - **Monitor and Push gaps.**
