@@ -5,8 +5,9 @@
 # is built or published (Req 12.2). On a matching tag the job:
 #   1. lints, builds and tests the workspace (gates the release on green);
 #   2. derives VERSION by stripping the leading `v` (v1.2.3 -> 1.2.3, Req 12.4);
-#   3. builds the root Dockerfile and pushes two tags to Docker Hub —
-#      `<user>/controlid-facial-emulator:<VERSION>` and `:latest` (Req 12.4, 12.5);
+#   3. builds api.Dockerfile and web.Dockerfile and pushes, to Docker Hub,
+#      `<user>/controlid-emulator:api-<VERSION>` / `:api-latest` and
+#      `:web-<VERSION>` / `:web-latest` (Req 12.4, 12.5);
 #      a build failure fails the job before any push (Req 12.3);
 #   4. only after a successful push, creates a GitHub release named with the tag
 #      whose body is an auto-generated changelog of commits since the previous
@@ -73,21 +74,32 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # Build the root Dockerfile and push BOTH tags. A build failure fails this
-      # step (and the job) before publishing (Req 12.3). Publishing both tags in
-      # one push keeps `:version` and `:latest` identical (Req 12.4, 12.5).
-      - name: Build and push image
-        id: build_push
+      # The repo ships two images (api.Dockerfile and web.Dockerfile, as in
+      # docker-publish.yml). Each is pushed with `:<version>` and `:latest` tags in one
+      # push. A build failure fails the job before any release is created (Req 12.3, 12.6).
+      - name: Build and push API image
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: ./Dockerfile
+          file: ./api.Dockerfile
           push: true
           tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/controlid-facial-emulator:${{ steps.version.outputs.version }}
-            ${{ secrets.DOCKERHUB_USERNAME }}/controlid-facial-emulator:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+            ${{ secrets.DOCKERHUB_USERNAME }}/controlid-emulator:api-${{ steps.version.outputs.version }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/controlid-emulator:api-latest
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+
+      - name: Build and push Web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./web.Dockerfile
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/controlid-emulator:web-${{ steps.version.outputs.version }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/controlid-emulator:web-latest
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
 
       # Runs only if every prior step (including the push) succeeded. If the push
       # failed, the job has already stopped and no release is created (Req 12.6).
