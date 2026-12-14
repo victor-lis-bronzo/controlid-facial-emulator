@@ -53,6 +53,7 @@ import { registerAdminRoutes } from '../routes/admin/admin-routes.js';
 import { registerStaticAssets } from '../routes/static.js';
 import fastifyMultipart from '@fastify/multipart';
 import { MAX_PHOTO_BYTES } from '../routes/photo-validation.js';
+import { stringifyJson } from '../shared/json.js';
 
 /** Symbol-free property name used to stash the raw request body for the tap. */
 const RAW_BODY_KEY = 'rawBody';
@@ -294,6 +295,8 @@ export async function buildApp(
   options: BuildAppOptions = {},
 ): Promise<FastifyInstance> {
   const app = Fastify({ logger: options.logger ?? false });
+  // 64-bit ids (SecBox uids) leave as exact JSON numbers.
+  app.setReplySerializer((payload) => stringifyJson(payload));
   const routes: RegisteredRoute[] = [];
   REGISTERED_ROUTES.set(app, routes);
   app.addHook('onRoute', (route) => {
