@@ -111,8 +111,8 @@ Pure modules in `api/src/services/access-decision/` (credential resolution, rule
 The backend exposes a control-panel API (`/api/identities`, `/api/simulate/*`,
 `/api/interception`, `/api/hardware/*`, `/api/enrollment`, `/api/camera`, `/api/face/*`, `/api/operation-mode`, `/api/sip-call`, `/api/usb-drive`) to simulate access events (Authorized, Denied, Keep-alive) and inspect
 the interception log of inbound requests and outbound webhooks. The Debug Console
-(`/admin/debug`) exposes the simulate, credential and `/api/hardware/*` endpoints; the others
-(`/api/enrollment`, `/api/camera`, `/api/face/*`, `/api/operation-mode`, `/api/sip-call`,
+(`/admin/debug`) exposes the simulate, credential, `/api/hardware/*` and `/api/enrollment*` endpoints; the others
+(`/api/camera`, `/api/face/*`, `/api/operation-mode`, `/api/sip-call`,
 `/api/usb-drive`) are called directly (e.g. via `curl`); see [WebGUI](../README.md#webgui) in the README.
 
 **Sources:**
