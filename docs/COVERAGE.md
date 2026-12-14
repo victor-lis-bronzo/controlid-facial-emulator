@@ -40,7 +40,7 @@ calibration is V6 only and Wi-Fi is V8 only). See the configuration table in the
 | Mocked hardware (doors, SecBox, GPIO, alarm, HID, Wiegand, buzzer, screen) | Mocked | Controlled through `/api/hardware/*` |
 | SIP intercom, spoken messages, kiosk icons, streaming logo and video | Mocked | Files kept in memory, a call only emits `sip_call` |
 | Network, Wi-Fi (V8) and SNMP flag | Settings only | Saved and reported, never applied to the host |
-| Exports and reports (CSV, AFD, audit log) | Implemented | The push-delivery variant of the exports is not implemented |
+| Exports and reports (CSV, AFD, audit log) | Implemented | Exports are only returned in the response; the docs describe no push delivery |
 | Web panel | Implemented | See [Web panel](#web-panel) |
 | Turnstile, UHF, OSDP, fingerprint hardware | Out of scope | Actions answer `400` |
 

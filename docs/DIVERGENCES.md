@@ -167,8 +167,9 @@ is called out here so you can distinguish emulated behavior from the reference:
   595 by default, 671 with `mode=671`) are simplified (header, granted-access punches
   with NSR = access-log id, trailer; employer fields zeroed) with CRLF line ends;
   `export_audit_logs.fcgi` writes `YYYY-MM-DD HH:MM:SS [category] message` lines in
-  English, and treats omitted category flags as "all"; the push-delivery variant of the
-  exports is not implemented (not in the referenced documentation). `report_generate.fcgi`
+  English, and treats omitted category flags as "all"; there is no push-delivery variant of the
+  exports: the official documentation (checked 2026-12-14: report export, import/export data and Push
+  pages) describes none, so the exports are only returned in the HTTP response. `report_generate.fcgi`
   does not resolve columns of other objects (they render empty) and `format.format`
   supports `%Y %m %d %H %M %S` on epoch seconds (UTC).
 - **Mocked hardware (Phase 2).** The device state behind `execute_actions`, `doors_state`,
