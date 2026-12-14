@@ -1,22 +1,66 @@
 @import "tailwindcss";
 
-:root {
-  --bg: #0f172a;
-  --surface: #1e293b;
-  --surface-2: #273449;
-  --border: #334155;
-  --text: #e2e8f0;
-  --text-muted: #94a3b8;
-  --accent: #38bdf8;
-  --accent-strong: #0ea5e9;
-  --success: #22c55e;
-  --danger: #ef4444;
-  --warning: #f59e0b;
+/* Paleta "C · Tijolo" (60/30/10): 60% branco quente, 30% vermelho tijolo
+   (barra lateral), 10% preto (botoes primarios e logo). Tema claro. */
+@theme {
+  --color-bg: #f6f1ee;
+  --color-surface: #fffdfc;
+  --color-surface-2: #efe7e3;
+  --color-line: #dccfc8;
+  --color-ink: #1c1917;
+  --color-muted: #6b5e58;
+  --color-primary: #1c1917;
+  --color-primary-hover: #3a3330;
+  --color-on-primary: #ffffff;
+  --color-link: #7a2228;
+  --color-link-hover: #5c1a1f;
+  --color-focus: #7a2228;
+  --color-success: #2f7d4f;
+  --color-success-soft: #e7f1ea;
+  --color-success-line: #b9d6c4;
+  --color-warning: #9a6700;
+  --color-warning-soft: #f6ecd9;
+  --color-warning-line: #e2cc9e;
+  --color-danger: #a4161a;
+  --color-danger-hover: #7f1013;
+  --color-danger-soft: #f8e5e3;
+  --color-danger-line: #e3b3b0;
+  --color-side: #7a2228;
+  --color-side-ink: #fbeeec;
+  --color-side-muted: #dcb4b2;
+  --color-side-line: #96363c;
+  --color-side-hover: #8a2b31;
+  --color-side-active: #fbeeec;
+  --color-side-active-ink: #7a2228;
+  --color-disc: #1c1917;
+  --color-disc-ink: #fbeeec;
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+}
 
-  color-scheme: dark;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+:root {
+  /* Aliases usados pelas classes legadas abaixo. */
+  --bg: var(--color-bg);
+  --surface: var(--color-surface);
+  --surface-2: var(--color-surface-2);
+  --border: var(--color-line);
+  --text: var(--color-ink);
+  --text-muted: var(--color-muted);
+  --accent: var(--color-link);
+  --accent-strong: var(--color-primary);
+  --success: var(--color-success);
+  --danger: var(--color-danger);
+  --warning: var(--color-warning);
+
+  color-scheme: light;
+  font-family: var(--font-sans);
   color: var(--text);
   background-color: var(--bg);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 * {
@@ -113,7 +157,7 @@ body {
   cursor: pointer;
   border-color: transparent;
   background: var(--accent-strong);
-  color: #041016;
+  color: var(--color-on-primary);
   font-weight: 600;
   transition: opacity 0.15s ease;
 }
@@ -135,7 +179,7 @@ body {
 
 .button--danger {
   background: var(--danger);
-  color: #200404;
+  color: var(--color-on-primary);
 }
 
 .button-row {
@@ -152,15 +196,15 @@ body {
 }
 
 .alert--error {
-  background: rgba(239, 68, 68, 0.12);
-  border: 1px solid rgba(239, 68, 68, 0.5);
-  color: #fecaca;
+  background: var(--color-danger-soft);
+  border: 1px solid var(--color-danger-line);
+  color: var(--color-danger);
 }
 
 .alert--info {
-  background: rgba(56, 189, 248, 0.1);
-  border: 1px solid rgba(56, 189, 248, 0.4);
-  color: #bae6fd;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
 }
 
 .outcome {
@@ -188,23 +232,23 @@ body {
 }
 
 .badge--success {
-  background: rgba(34, 197, 94, 0.18);
-  color: #bbf7d0;
+  background: var(--color-success-soft);
+  color: var(--color-success);
 }
 
 .badge--failure {
-  background: rgba(239, 68, 68, 0.18);
-  color: #fecaca;
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
 }
 
 .badge--inbound {
-  background: rgba(56, 189, 248, 0.16);
-  color: #bae6fd;
+  background: var(--surface-2);
+  color: var(--text-muted);
 }
 
 .badge--outbound {
-  background: rgba(245, 158, 11, 0.16);
-  color: #fde68a;
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
 }
 
 .detail-list {
@@ -385,7 +429,7 @@ body {
 .modal__backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(2, 6, 23, 0.7);
+  background: rgba(28, 25, 23, 0.6);
   display: flex;
   align-items: flex-start;
   justify-content: center;

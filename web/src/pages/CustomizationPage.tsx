@@ -26,7 +26,7 @@ const MB = 1024 * 1024;
 function FeedbackLine({ feedback }: { feedback: Feedback | null }) {
   if (!feedback) return null;
   return (
-    <div role="status" className={`text-sm ${feedback.ok ? 'text-emerald-400' : 'text-rose-400'}`}>
+    <div role="status" className={`text-sm ${feedback.ok ? 'text-success' : 'text-danger'}`}>
       {feedback.text}
     </div>
   );
@@ -144,19 +144,19 @@ function MessagesPanel() {
     <form
       aria-label="Mensagens sonoras"
       onSubmit={save}
-      className="rounded-xl border border-slate-800 bg-slate-900 p-5 shadow-sm space-y-4"
+      className="rounded-xl border border-line bg-surface p-5 space-y-4"
     >
       <div>
-        <h3 className="text-base font-semibold text-white">Mensagens sonoras</h3>
-        <p className="text-sm text-slate-400 mt-1">O que a leitora fala após cada resultado. Áudio WAV até 5 MB.</p>
+        <h3 className="text-base font-semibold text-ink">Mensagens sonoras</h3>
+        <p className="text-sm text-muted mt-1">O que a leitora fala após cada resultado. Áudio WAV até 5 MB.</p>
       </div>
       {loadError && <Notice tone="error">{loadError}</Notice>}
       <div className="space-y-3">
         {EVENTS.map((item) => (
-          <div key={item.id} className="flex flex-wrap items-end gap-3 border-b border-slate-800/60 pb-3">
+          <div key={item.id} className="flex flex-wrap items-end gap-3 border-b border-line pb-3">
             <div className="flex-1 min-w-40">
-              <div className="text-sm font-medium text-white">{item.label}</div>
-              <div className="font-mono text-xs text-slate-500">{item.id}</div>
+              <div className="text-sm font-medium text-ink">{item.label}</div>
+              <div className="font-mono text-xs text-muted">{item.id}</div>
             </div>
             <div className="w-44">
               <Field label="Fonte">
@@ -339,18 +339,18 @@ function KioskPanel({ info }: { info: DeviceInfo }) {
     <form
       aria-label="Modo quiosque"
       onSubmit={save}
-      className="rounded-xl border border-slate-800 bg-slate-900 p-5 shadow-sm space-y-4"
+      className="rounded-xl border border-line bg-surface p-5 space-y-4"
     >
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-base font-semibold text-white">Modo quiosque</h3>
-          <p className="text-sm text-slate-400 mt-1">Tela de recepção com título, mensagem e atalhos.</p>
+          <h3 className="text-base font-semibold text-ink">Modo quiosque</h3>
+          <p className="text-sm text-muted mt-1">Tela de recepção com título, mensagem e atalhos.</p>
         </div>
         <Badge tone={values.kiosk_mode_enabled === '1' ? 'ok' : 'neutral'}>
           {values.kiosk_mode_enabled === '1' ? 'Ligado' : 'Desligado'}
         </Badge>
       </div>
-      <label className="flex items-center gap-2 text-sm text-slate-200">
+      <label className="flex items-center gap-2 text-sm text-ink">
         <input
           type="checkbox"
           checked={values.kiosk_mode_enabled === '1'}
@@ -367,14 +367,14 @@ function KioskPanel({ info }: { info: DeviceInfo }) {
         {text('kiosk_device_name', 'Nome do dispositivo')}
       </div>
       <div className="space-y-2">
-        <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+        <h4 className="text-xs font-semibold uppercase tracking-wider text-muted">
           Ícones ({icons.length} de {maxFiles})
         </h4>
         <ul className="space-y-2">
           {icons.map((icon) => (
-            <li key={icon} className="flex items-center justify-between rounded-lg border border-slate-800 px-3 py-2 text-sm">
-              <span className="font-mono text-xs text-slate-300">{icon}</span>
-              <button type="button" className="text-xs font-semibold text-rose-400 hover:text-rose-300 cursor-pointer" aria-label={`Remover ${icon}`} onClick={() => void removeIcon(icon)}>
+            <li key={icon} className="flex items-center justify-between rounded-lg border border-line px-3 py-2 text-sm">
+              <span className="font-mono text-xs text-ink">{icon}</span>
+              <button type="button" className="text-xs font-semibold text-danger hover:text-danger-hover cursor-pointer" aria-label={`Remover ${icon}`} onClick={() => void removeIcon(icon)}>
                 Remover
               </button>
             </li>
@@ -382,9 +382,9 @@ function KioskPanel({ info }: { info: DeviceInfo }) {
         </ul>
         <FileButton label="Adicionar ícone" accept=".png,.jpg,.jpeg,.svg" onChange={(e) => void addIcon(e)} disabled={full} />
         {full ? (
-          <p className="text-xs text-amber-400">Limite de {maxFiles} ícones atingido. Remova um para enviar outro.</p>
+          <p className="text-xs text-warning">Limite de {maxFiles} ícones atingido. Remova um para enviar outro.</p>
         ) : (
-          <p className="text-xs text-slate-500">Formatos: PNG, JPG, SVG. O envio de um ícone além do limite é recusado.</p>
+          <p className="text-xs text-muted">Formatos: PNG, JPG, SVG. O envio de um ícone além do limite é recusado.</p>
         )}
         <FeedbackLine feedback={iconFeedback} />
       </div>
@@ -541,11 +541,11 @@ function StreamingPanel({ info }: { info: DeviceInfo }) {
   const doneMb = progress ? Math.min(progress.size, (progress.current - 1) * 1024 * 1024) / MB : 0;
 
   return (
-    <section aria-label="Streaming e vídeo" className="rounded-xl border border-slate-800 bg-slate-900 p-5 shadow-sm space-y-4">
+    <section aria-label="Streaming e vídeo" className="rounded-xl border border-line bg-surface p-5 space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-base font-semibold text-white">Streaming e vídeo</h3>
-          <p className="text-sm text-slate-400 mt-1 font-mono">
+          <h3 className="text-base font-semibold text-ink">Streaming e vídeo</h3>
+          <p className="text-sm text-muted mt-1 font-mono">
             rtsp://{info.ip}:{values.rtsp_port ?? '554'}/main_stream
           </p>
         </div>
@@ -553,7 +553,7 @@ function StreamingPanel({ info }: { info: DeviceInfo }) {
       </div>
 
       <form aria-label="Streaming" onSubmit={save} className="space-y-4">
-        <label className="flex items-center gap-2 text-sm text-slate-200">
+        <label className="flex items-center gap-2 text-sm text-ink">
           <input
             type="checkbox"
             checked={rtspOn}
@@ -582,10 +582,10 @@ function StreamingPanel({ info }: { info: DeviceInfo }) {
       </form>
 
       <div className="grid md:grid-cols-2 gap-4">
-        <div className="rounded-lg border border-slate-800 p-4 space-y-3">
+        <div className="rounded-lg border border-line p-4 space-y-3">
           <div>
-            <h4 className="text-sm font-semibold text-white">Logo da transmissão</h4>
-            <p className="text-xs text-slate-400 mt-1">{hasLogo ? 'Logo personalizado enviado.' : 'PNG até 1 MB. Nenhum logo enviado.'}</p>
+            <h4 className="text-sm font-semibold text-ink">Logo da transmissão</h4>
+            <p className="text-xs text-muted mt-1">{hasLogo ? 'Logo personalizado enviado.' : 'PNG até 1 MB. Nenhum logo enviado.'}</p>
           </div>
           <div className="flex flex-wrap gap-3">
             <FileButton label="Enviar logo" accept=".png,image/png" onChange={(e) => void uploadLogo(e)} />
@@ -597,23 +597,23 @@ function StreamingPanel({ info }: { info: DeviceInfo }) {
         </div>
 
         {info.line === 'V6' ? (
-          <div className="rounded-lg border border-slate-800 p-4 space-y-2">
+          <div className="rounded-lg border border-line p-4 space-y-2">
             <div className="flex items-center justify-between gap-3">
-              <h4 className="text-sm font-semibold text-white">Vídeo de boas-vindas</h4>
+              <h4 className="text-sm font-semibold text-ink">Vídeo de boas-vindas</h4>
               <Badge>Indisponível na V6</Badge>
             </div>
-            <p className="text-xs text-slate-400">Vídeos personalizados exigem firmware V7 ou V8.</p>
+            <p className="text-xs text-muted">Vídeos personalizados exigem firmware V7 ou V8.</p>
           </div>
         ) : (
-          <div className="rounded-lg border border-slate-800 p-4 space-y-3">
+          <div className="rounded-lg border border-line p-4 space-y-3">
             <div>
-              <h4 className="text-sm font-semibold text-white">Vídeo de boas-vindas</h4>
-              <p className="text-xs text-slate-400 mt-1">MP4 até 20 MB, enviado em partes.</p>
+              <h4 className="text-sm font-semibold text-ink">Vídeo de boas-vindas</h4>
+              <p className="text-xs text-muted mt-1">MP4 até 20 MB, enviado em partes.</p>
             </div>
             {progress ? (
               <div className="space-y-2">
-                <div className="text-sm text-white">Enviando {progress.name}</div>
-                <div className="text-xs text-slate-400">
+                <div className="text-sm text-ink">Enviando {progress.name}</div>
+                <div className="text-xs text-muted">
                   Parte {progress.current} de {progress.total} · {doneMb.toFixed(0)} MB de {(progress.size / MB).toFixed(0)} MB
                 </div>
                 <button type="button" className={SECONDARY} onClick={() => abort.current?.abort()}>

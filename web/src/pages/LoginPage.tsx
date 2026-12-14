@@ -1,3 +1,4 @@
+import { DisclaimerFooter } from '../components/DisclaimerFooter.tsx';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.tsx';
@@ -27,10 +28,11 @@ export function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-950 p-4 font-sans text-slate-100">
-      <div className="w-full max-w-md rounded-xl border border-slate-800 bg-slate-900 p-8 shadow-2xl">
+    <div className="flex min-h-screen flex-col bg-bg font-sans text-ink">
+     <div className="flex flex-1 items-center justify-center p-4">
+      <div className="w-full max-w-md rounded-xl border border-line bg-surface p-8">
         <div className="mb-6 text-center">
-          <div className="inline-flex h-12 w-12 items-center justify-center rounded-lg bg-sky-500/10 text-sky-400 mb-2">
+          <div className="inline-flex h-12 w-12 items-center justify-center rounded-lg bg-primary text-on-primary mb-2">
             <svg
               className="h-6 w-6"
               fill="none"
@@ -45,12 +47,12 @@ export function LoginPage() {
               />
             </svg>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">Login</h1>
-          <p className="mt-1 text-sm text-slate-400">Control-iD WebGUI Emulator</p>
+          <h1 className="text-2xl font-bold tracking-tight text-ink">Login</h1>
+          <p className="mt-1 text-sm text-muted">Control-iD WebGUI Emulator</p>
         </div>
 
         {error && (
-          <div className="mb-4 rounded-lg bg-rose-500/10 border border-rose-500/20 p-3 text-sm text-rose-400">
+          <div className="mb-4 rounded-lg bg-danger-soft border border-danger-line p-3 text-sm text-danger">
             {error}
           </div>
         )}
@@ -59,7 +61,7 @@ export function LoginPage() {
           <div>
             <label
               htmlFor="login"
-              className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1"
+              className="block text-xs font-semibold uppercase tracking-wider text-ink mb-1"
             >
               Login
             </label>
@@ -69,7 +71,7 @@ export function LoginPage() {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               required
-              className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+              className="w-full rounded-lg border border-line bg-surface-2 px-3.5 py-2 text-sm text-ink placeholder-muted focus:border-focus focus:outline-none focus:ring-1 focus:ring-focus"
               placeholder="admin"
             />
           </div>
@@ -77,7 +79,7 @@ export function LoginPage() {
           <div>
             <label
               htmlFor="password"
-              className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1"
+              className="block text-xs font-semibold uppercase tracking-wider text-ink mb-1"
             >
               Senha
             </label>
@@ -87,7 +89,7 @@ export function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
-              className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+              className="w-full rounded-lg border border-line bg-surface-2 px-3.5 py-2 text-sm text-ink placeholder-muted focus:border-focus focus:outline-none focus:ring-1 focus:ring-focus"
               placeholder="••••••••"
             />
           </div>
@@ -95,12 +97,14 @@ export function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-lg bg-sky-500 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-sky-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 disabled:opacity-50 transition-colors"
+            className="w-full rounded-lg bg-primary py-2.5 text-sm font-semibold text-on-primary hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-50 transition-colors"
           >
             {loading ? 'Autenticando...' : 'Entrar'}
           </button>
         </form>
       </div>
+     </div>
+      <DisclaimerFooter />
     </div>
   );
 }

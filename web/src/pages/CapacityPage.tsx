@@ -124,7 +124,7 @@ export function CapacityPage() {
         badge={<Badge tone={isLite(info) ? 'neutral' : 'ok'}>{licenseLabel(info)}</Badge>}
       >
         <Meter used={used ?? 0} max={info.maxFaces} label="Uso de faces" />
-        <p className="text-sm text-slate-300">
+        <p className="text-sm text-ink">
           {used === null ? '—' : fmt(used)} de {fmt(info.maxFaces)} faces
           {noPhotos && '. Em 50k e 100k a leitora deixa de guardar as fotos originais.'}
         </p>
@@ -132,27 +132,27 @@ export function CapacityPage() {
 
       <Panel title="Degraus de capacidade" description="Aplicar um degrau apaga os usuários e as faces e reinicia a leitora.">
         {tiers.length === 0 ? (
-          <p className="text-sm text-slate-400">Este modelo, nesta linha de firmware ({info.line}), não tem licenças Pro.</p>
+          <p className="text-sm text-muted">Este modelo, nesta linha de firmware ({info.line}), não tem licenças Pro.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-800 text-xs uppercase tracking-wider text-slate-400">
+              <thead className="border-b border-line text-xs uppercase tracking-wider text-muted">
                 <tr>
                   <th className="py-2 pr-4 font-semibold">Degrau</th>
                   <th className="py-2 pr-4 font-semibold">Detalhe</th>
                   <th className="py-2 font-semibold">Ação</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-line">
                 <tr>
-                  <td className="py-3 pr-4 text-white">{fmt(liteFaces(info))}</td>
-                  <td className="py-3 pr-4 text-slate-400">Lite · padrão do {info.model}</td>
+                  <td className="py-3 pr-4 text-ink">{fmt(liteFaces(info))}</td>
+                  <td className="py-3 pr-4 text-muted">Lite · padrão do {info.model}</td>
                   <td className="py-3">{isLite(info) ? <Badge tone="ok">Ativo</Badge> : <Badge>Licença atual superior</Badge>}</td>
                 </tr>
                 {tiers.map((tier) => (
                   <tr key={tier.id}>
-                    <td className="py-3 pr-4 text-white">{tier.id}</td>
-                    <td className="py-3 pr-4 text-slate-400">{tier.note}</td>
+                    <td className="py-3 pr-4 text-ink">{tier.id}</td>
+                    <td className="py-3 pr-4 text-muted">{tier.note}</td>
                     <td className="py-3">
                       {tier.id === activeId ? (
                         <Badge tone="ok">Ativo</Badge>
@@ -178,10 +178,10 @@ export function CapacityPage() {
           <form
             aria-label="Confirmar licença"
             onSubmit={apply}
-            className="rounded-lg border border-rose-500/30 bg-rose-500/5 p-4 space-y-3"
+            className="rounded-lg border border-danger-line bg-danger-soft p-4 space-y-3"
           >
-            <h4 className="text-sm font-semibold text-white">Aplicar licença de {fmt(pending.faces)} faces?</h4>
-            <p className="text-sm text-slate-300">
+            <h4 className="text-sm font-semibold text-ink">Aplicar licença de {fmt(pending.faces)} faces?</h4>
+            <p className="text-sm text-ink">
               Todos os usuários e faces serão apagados e a leitora será reiniciada. A configuração é mantida.
             </p>
             <Field

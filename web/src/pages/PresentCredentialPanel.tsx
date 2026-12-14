@@ -67,7 +67,7 @@ const REASONS: Record<string, string> = {
 function LocalDecision({ outcome }: { outcome: Outcome }) {
   return (
     <>
-      <div className={outcome.event === 7 ? 'font-semibold text-emerald-400' : 'font-semibold text-rose-400'}>
+      <div className={outcome.event === 7 ? 'font-semibold text-success' : 'font-semibold text-danger'}>
         Evento {outcome.event} · {REASONS[outcome.reason ?? ''] ?? outcome.reason}
       </div>
       <div>
@@ -98,7 +98,7 @@ function LocalDecision({ outcome }: { outcome: Outcome }) {
 function ServerAnswer({ exchange }: { exchange: ServerExchange }) {
   return (
     <>
-      <div className={exchange.success ? 'font-semibold text-emerald-400' : 'font-semibold text-rose-400'}>
+      <div className={exchange.success ? 'font-semibold text-success' : 'font-semibold text-danger'}>
         {exchange.success ? 'Servidor respondeu' : `Falha no servidor${exchange.failureCategory ? `: ${exchange.failureCategory}` : ''}`}
       </div>
       {exchange.target && <div>Alvo: {exchange.target}</div>}
@@ -166,9 +166,9 @@ export function PresentCredentialPanel({
   };
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-sm mb-6">
-      <h3 className="text-lg font-bold text-white mb-1">Apresentar Credencial</h3>
-      <p className="text-sm text-slate-400 mb-4">
+    <div className="rounded-xl border border-line bg-surface p-6 mb-6">
+      <h3 className="text-lg font-bold text-ink mb-1">Apresentar Credencial</h3>
+      <p className="text-sm text-muted mb-4">
         O equipamento decide pelas regras de acesso (ou consulta o servidor, em modo online). Usa a identidade
         selecionada acima para face, usuário e ID e senha.
       </p>
@@ -179,7 +179,7 @@ export function PresentCredentialPanel({
             aria-label="Portal"
             value={portalId}
             onChange={(e) => setPortalId(Number(e.target.value))}
-            className="rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-sm text-white focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+            className="rounded-lg border border-line bg-surface-2 px-3.5 py-2 text-sm text-ink focus:border-focus focus:outline-none focus:ring-1 focus:ring-focus"
           >
             {portals.map((portal) => (
               <option key={portal.id} value={portal.id}>
@@ -195,7 +195,7 @@ export function PresentCredentialPanel({
             setType(e.target.value as IdentificationType);
             setValue('');
           }}
-          className="rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-sm text-white focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+          className="rounded-lg border border-line bg-surface-2 px-3.5 py-2 text-sm text-ink focus:border-focus focus:outline-none focus:ring-1 focus:ring-focus"
         >
           {Object.entries(TYPE_LABELS).map(([key, label]) => (
             <option key={key} value={key}>
@@ -211,24 +211,24 @@ export function PresentCredentialPanel({
             autoComplete="off"
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            className="rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-sm text-white focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+            className="rounded-lg border border-line bg-surface-2 px-3.5 py-2 text-sm text-ink focus:border-focus focus:outline-none focus:ring-1 focus:ring-focus"
           />
         )}
         <button
           onClick={send}
           disabled={sending || (field !== undefined && value === '')}
-          className="rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-400 disabled:opacity-50 transition-colors"
+          className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-50 transition-colors"
         >
           Apresentar Credencial
         </button>
       </div>
 
       {error && (
-        <div className="rounded-lg bg-rose-500/10 border border-rose-500/20 p-4 text-sm text-rose-400">{error}</div>
+        <div className="rounded-lg bg-danger-soft border border-danger-line p-4 text-sm text-danger">{error}</div>
       )}
 
       {outcome && (
-        <div role="status" aria-live="polite" className="rounded-lg border border-slate-800 bg-slate-950 p-4 text-xs text-slate-400 space-y-1">
+        <div role="status" aria-live="polite" className="rounded-lg border border-line bg-bg p-4 text-xs text-muted space-y-1">
           {outcome.online && <ServerAnswer exchange={outcome.online} />}
           {outcome.source === 'local' && <LocalDecision outcome={outcome} />}
           <div>Modo de operação: {outcome.operation_mode}</div>

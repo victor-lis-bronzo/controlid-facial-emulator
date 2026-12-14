@@ -186,7 +186,7 @@ function WiredCard({ info }: { info: DeviceInfo }) {
   };
 
   const checkbox = (key: 'dhcp_enabled' | 'ten_mbps' | 'ssl_enabled', label: string) => (
-    <label className="flex items-center gap-2 text-sm text-slate-200">
+    <label className="flex items-center gap-2 text-sm text-ink">
       <input type="checkbox" checked={form[key]} onChange={(e) => set(key, e.target.checked)} />
       {label}
     </label>
@@ -196,11 +196,11 @@ function WiredCard({ info }: { info: DeviceInfo }) {
     <form
       aria-label="Rede cabeada"
       onSubmit={submit}
-      className="rounded-xl border border-slate-800 bg-slate-900 p-5 shadow-sm space-y-4"
+      className="rounded-xl border border-line bg-surface p-5 space-y-4"
     >
       <div>
-        <h3 className="text-base font-semibold text-white">Rede cabeada</h3>
-        <p className="text-sm text-slate-400 mt-1">O emulador guarda os valores; não muda a rede de verdade.</p>
+        <h3 className="text-base font-semibold text-ink">Rede cabeada</h3>
+        <p className="text-sm text-muted mt-1">O emulador guarda os valores; não muda a rede de verdade.</p>
       </div>
       <div className="grid sm:grid-cols-3 gap-4">
         {text('ip', 'IP')}
@@ -234,13 +234,13 @@ function WiredCard({ info }: { info: DeviceInfo }) {
           Verificar conflito de IP
         </button>
         {conflict && (
-          <span role="status" className={`text-sm ${conflict.ok ? 'text-emerald-400' : 'text-rose-400'}`}>
+          <span role="status" className={`text-sm ${conflict.ok ? 'text-success' : 'text-danger'}`}>
             {conflict.text}
           </span>
         )}
       </div>
       {feedback && (
-        <div role="status" className={`text-sm ${feedback.ok ? 'text-emerald-400' : 'text-rose-400'}`}>
+        <div role="status" className={`text-sm ${feedback.ok ? 'text-success' : 'text-danger'}`}>
           {feedback.text}
         </div>
       )}
@@ -337,8 +337,8 @@ function WifiCard() {
           </select>
         </Field>
         <div>
-          <div className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Rede atual</div>
-          <div className="text-sm text-white py-2">
+          <div className="block text-xs font-semibold uppercase tracking-wider text-muted mb-1">Rede atual</div>
+          <div className="text-sm text-ink py-2">
             {data?.connected_ssid ? `${data.connected_ssid} (prioridade: ${data.priority === 'wireless' ? 'Wi-Fi' : 'cabeada'})` : '—'}
           </div>
         </div>
@@ -354,7 +354,7 @@ function WifiCard() {
       {networks.length > 0 && (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-800 text-xs uppercase tracking-wider text-slate-400">
+            <thead className="border-b border-line text-xs uppercase tracking-wider text-muted">
               <tr>
                 <th className="py-2 pr-4 font-semibold">Rede</th>
                 <th className="py-2 pr-4 font-semibold">BSSID</th>
@@ -363,13 +363,13 @@ function WifiCard() {
                 <th className="py-2 font-semibold" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody className="divide-y divide-line">
               {networks.map((network) => (
                 <tr key={network.bssid}>
-                  <td className="py-3 pr-4 text-white">{network.ssid}</td>
-                  <td className="py-3 pr-4 font-mono text-xs text-slate-400">{network.bssid}</td>
-                  <td className="py-3 pr-4 text-slate-300">{network.freq} MHz</td>
-                  <td className="py-3 pr-4 text-slate-300">{network.signal} dBm</td>
+                  <td className="py-3 pr-4 text-ink">{network.ssid}</td>
+                  <td className="py-3 pr-4 font-mono text-xs text-muted">{network.bssid}</td>
+                  <td className="py-3 pr-4 text-ink">{network.freq} MHz</td>
+                  <td className="py-3 pr-4 text-ink">{network.signal} dBm</td>
                   <td className="py-3">
                     {data?.connected_ssid === network.ssid ? (
                       <Badge tone="ok">Conectada</Badge>
@@ -406,11 +406,11 @@ function WifiCard() {
         </div>
       )}
       {feedback && (
-        <div role="status" className={`text-sm ${feedback.ok ? 'text-emerald-400' : 'text-rose-400'}`}>
+        <div role="status" className={`text-sm ${feedback.ok ? 'text-success' : 'text-danger'}`}>
           {feedback.text}
         </div>
       )}
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-muted">
         Ao conectar, a leitora informa: senha incorreta, rede não encontrada, tempo esgotado ou erro desconhecido.
       </p>
     </Panel>
@@ -451,7 +451,7 @@ function SnmpCard() {
       description="Expõe dados da leitora para monitoramento via SNMP."
       badge={<Badge tone={enabled ? 'ok' : 'neutral'}>{enabled ? 'Ligado' : 'Desligado'}</Badge>}
     >
-      <label className="flex items-center gap-2 text-sm text-slate-200">
+      <label className="flex items-center gap-2 text-sm text-ink">
         <input
           type="checkbox"
           checked={enabled === true}
@@ -461,7 +461,7 @@ function SnmpCard() {
         Agente SNMP ligado
       </label>
       {feedback && (
-        <div role="status" className={`text-sm ${feedback.ok ? 'text-emerald-400' : 'text-rose-400'}`}>
+        <div role="status" className={`text-sm ${feedback.ok ? 'text-success' : 'text-danger'}`}>
           {feedback.text}
         </div>
       )}

@@ -3,19 +3,19 @@ import type { ReactNode } from 'react';
 /** Shared building blocks of the device screens (same slate / sky look as Settings). */
 
 export const INPUT =
-  'w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 disabled:opacity-50';
+  'w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-ink focus:border-focus focus:outline-none focus:ring-1 focus:ring-focus disabled:opacity-50';
 export const PRIMARY =
-  'rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50 cursor-pointer';
+  'rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-50 cursor-pointer';
 export const SECONDARY =
-  'rounded-lg border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-50 cursor-pointer';
+  'rounded-lg border border-line px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-2 disabled:opacity-50 cursor-pointer';
 export const DANGER =
-  'rounded-lg bg-rose-500 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-400 disabled:opacity-50 cursor-pointer';
+  'rounded-lg bg-danger px-4 py-2 text-sm font-semibold text-on-primary hover:bg-danger-hover disabled:opacity-50 cursor-pointer';
 
 export function PageHeader({ title, subtitle }: { title: string; subtitle: string }) {
   return (
     <div>
-      <h2 className="text-2xl font-bold tracking-tight text-white">{title}</h2>
-      <p className="text-sm text-slate-400 mt-1">{subtitle}</p>
+      <h2 className="text-2xl font-bold tracking-tight text-ink">{title}</h2>
+      <p className="text-sm text-muted mt-1">{subtitle}</p>
     </div>
   );
 }
@@ -33,14 +33,14 @@ export function Field({
 }) {
   return (
     <label className="block">
-      <span className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">{label}</span>
+      <span className="block text-xs font-semibold uppercase tracking-wider text-muted mb-1">{label}</span>
       {children}
       {error ? (
-        <span role="alert" className="block text-xs text-rose-400 mt-1">
+        <span role="alert" className="block text-xs text-danger mt-1">
           {error}
         </span>
       ) : (
-        hint && <span className="block text-xs text-slate-500 mt-1">{hint}</span>
+        hint && <span className="block text-xs text-muted mt-1">{hint}</span>
       )}
     </label>
   );
@@ -49,10 +49,10 @@ export function Field({
 export type Tone = 'ok' | 'warn' | 'error' | 'neutral';
 
 const TONES: Record<Tone, string> = {
-  ok: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
-  warn: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
-  error: 'bg-rose-500/10 text-rose-400 border-rose-500/20',
-  neutral: 'bg-slate-800 text-slate-300 border-slate-700',
+  ok: 'bg-success-soft text-success border-success-line',
+  warn: 'bg-warning-soft text-warning border-warning-line',
+  error: 'bg-danger-soft text-danger border-danger-line',
+  neutral: 'bg-surface-2 text-ink border-line',
 };
 
 export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) {
@@ -83,11 +83,11 @@ export function Panel({
   children: ReactNode;
 }) {
   return (
-    <section aria-label={title} className="rounded-xl border border-slate-800 bg-slate-900 p-5 shadow-sm space-y-4">
+    <section aria-label={title} className="rounded-xl border border-line bg-surface p-5 space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-base font-semibold text-white">{title}</h3>
-          {description && <p className="text-sm text-slate-400 mt-1">{description}</p>}
+          <h3 className="text-base font-semibold text-ink">{title}</h3>
+          {description && <p className="text-sm text-muted mt-1">{description}</p>}
         </div>
         {badge}
       </div>
@@ -100,14 +100,14 @@ export function Panel({
 export function Unavailable({ title, reason, children }: { title: string; reason: string; children?: ReactNode }) {
   return (
     <Panel title={title} badge={<Badge tone="neutral">Indisponível</Badge>}>
-      <p className="text-sm text-slate-400">{reason}</p>
+      <p className="text-sm text-muted">{reason}</p>
       {children}
     </Panel>
   );
 }
 
 export function Loading() {
-  return <div className="p-8 text-center text-sm text-slate-400">Carregando...</div>;
+  return <div className="p-8 text-center text-sm text-muted">Carregando...</div>;
 }
 
 export function Meter({ used, max, label }: { used: number; max: number; label: string }) {
@@ -119,9 +119,9 @@ export function Meter({ used, max, label }: { used: number; max: number; label: 
       aria-valuemin={0}
       aria-valuemax={max}
       aria-valuenow={used}
-      className="h-2 w-full rounded-full bg-slate-800 overflow-hidden"
+      className="h-2 w-full rounded-full bg-surface-2 overflow-hidden"
     >
-      <div className="h-full rounded-full bg-sky-500" style={{ width: `${percent}%` }} />
+      <div className="h-full rounded-full bg-primary" style={{ width: `${percent}%` }} />
     </div>
   );
 }
