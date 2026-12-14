@@ -370,8 +370,9 @@ is called out here so you can distinguish emulated behavior from the reference:
   - `set_configuration` always answers `{}` (the docs say an object with the modified parameters
     without showing one). With `monitor.infer=1` the Monitor hostname follows the address of the last
     (non-loopback) caller of a `.fcgi` endpoint. The `/template`, `/fingerprint`, `/tag` and `/catra_event`
-    notifications are never emitted. The Monitor always uses `http://`; there is no
-    https support.
+    notifications are never emitted. The Monitor sends `http://` unless `monitor.hostname`
+    starts with `https://` (the docs only show `http://` examples and describe no TLS setting; this is
+    an opt-in extension). `EMULATOR_TLS_INSECURE=1` accepts a self-signed receiver.
   - A single Push command reports `response` as a JSON string, like the `transactions` branch and
     the docs' field table (the docs' example shows an object, but consumers parse the string).
   - Errors for an unknown endpoint never echo the query string, so the session token is not leaked
