@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useFcgi } from '../hooks/useFcgi.ts';
 import { PresentCredentialPanel } from './PresentCredentialPanel.tsx';
+import { HardwarePanel } from './HardwarePanel.tsx';
 
 interface IdentityRecord {
   id: number;
@@ -248,6 +249,8 @@ export function DebugConsolePage() {
       </div>
 
       <PresentCredentialPanel userId={selectedIdentityId} onSent={() => void loadInterceptionLog()} />
+
+      <HardwarePanel />
 
       {/* Interception Log panel */}
       <div className="rounded-xl border border-line bg-surface overflow-hidden">
