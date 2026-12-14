@@ -63,7 +63,12 @@ export function resolveTotpCard(
   const cardValue = content & CARD_MASK;
   const code = Number((content >> CARD_BITS) & OTP_MASK);
   const card = cards.find(
-    (c) => typeof c.secret === 'string' && c.secret !== '' && BigInt(String(c.value)) === cardValue,
+    (c) =>
+      typeof c.secret === 'string' &&
+      c.secret !== '' &&
+      // A malformed stored card value must not make BigInt() throw (and the request 500).
+      /^\d+$/.test(String(c.value)) &&
+      BigInt(String(c.value)) === cardValue,
   );
   if (card === undefined) {
     return null;

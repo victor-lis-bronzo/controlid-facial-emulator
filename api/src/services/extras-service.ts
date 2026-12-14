@@ -18,6 +18,8 @@ const MAX_AUDIO_BYTES = 5 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 20 * 1024 * 1024;
 const MAX_ICON_BYTES = 1024 * 1024;
 const MAX_KIOSK_ICONS = 4;
+/** A half-finished chunked upload is dropped after this long without a new chunk. */
+export const PENDING_UPLOAD_TTL_MS = 10 * 60 * 1000;
 
 export const ACCESS_AUDIO_EVENTS = ['not_identified', 'authorized', 'not_authorized', 'use_mask'] as const;
 export type AccessAudioEvent = (typeof ACCESS_AUDIO_EVENTS)[number];
@@ -41,6 +43,10 @@ export interface ExtrasDeps {
   firmwareLine: FirmwareLine;
   /** The SIP intercom: included on the Max, Pro-only on the iDFace. */
   sipEnabled: () => boolean;
+  /** Clock (ms) used to expire stale chunked uploads; defaults to `Date.now`. */
+  now?: () => number;
+  /** How long a half-finished chunked upload is kept; defaults to {@link PENDING_UPLOAD_TTL_MS}. */
+  pendingTtlMs?: number;
 }
 
 function positiveInt(value: unknown, field: string): number {
@@ -54,7 +60,7 @@ function positiveInt(value: unknown, field: string): number {
 export class ExtrasService {
   private inCall = false;
   private readonly files = new Map<string, Buffer>();
-  private readonly pending = new Map<string, { total: number; chunks: Map<number, Buffer> }>();
+  private readonly pending = new Map<string, { total: number; chunks: Map<number, Buffer>; touchedAt: number }>();
   private readonly kioskIcons = new Map<string, Buffer>();
   private customVideo: { enabled: boolean; name: string } = { enabled: false, name: '' };
 
@@ -93,12 +99,30 @@ export class ExtrasService {
     if (chunk.length > MAX_CHUNK_BYTES) {
       throw new ValidationError('Each chunk must be at most 2 MB.', 'current');
     }
+    const maxChunks = Math.ceil(maxBytes / MAX_CHUNK_BYTES);
+    if (total > maxChunks) {
+      throw new ValidationError(
+        `Query parameter 'total' must be at most ${String(maxChunks)} for this upload.`,
+        'total',
+      );
+    }
+    const now = (this.deps.now ?? Date.now)();
+    this.expirePending(now);
     let entry = this.pending.get(slot);
     if (current === 1 || entry === undefined || entry.total !== total) {
-      entry = { total, chunks: new Map() };
+      entry = { total, chunks: new Map(), touchedAt: now };
       this.pending.set(slot, entry);
     }
     entry.chunks.set(current, chunk);
+    entry.touchedAt = now;
+    let accumulated = 0;
+    for (const part of entry.chunks.values()) {
+      accumulated += part.length;
+    }
+    if (accumulated > maxBytes) {
+      this.pending.delete(slot);
+      throw new ValidationError(`The file must be smaller than ${String(maxBytes / (1024 * 1024))} MB.`, 'total');
+    }
     if (entry.chunks.size < total) {
       return null;
     }
@@ -116,6 +140,16 @@ export class ExtrasService {
       throw new ValidationError(`The file must be smaller than ${String(maxBytes / (1024 * 1024))} MB.`, 'total');
     }
     return whole;
+  }
+
+  /** Drop the half-finished uploads that did not receive a chunk within the TTL. */
+  private expirePending(now: number): void {
+    const ttl = this.deps.pendingTtlMs ?? PENDING_UPLOAD_TTL_MS;
+    for (const [slot, entry] of this.pending) {
+      if (now - entry.touchedAt >= ttl) {
+        this.pending.delete(slot);
+      }
+    }
   }
 
   // --- SIP intercom ---------------------------------------------------------------
@@ -268,11 +302,32 @@ export class ExtrasService {
     if (bytes.length > MAX_ICON_BYTES) {
       throw new ValidationError('The icon must be at most 1 MB.', 'filename');
     }
+    this.checkIconContent(name, bytes);
     if (!this.kioskIcons.has(name) && this.kioskIcons.size >= MAX_KIOSK_ICONS) {
       throw new ValidationError(`The limit of ${String(MAX_KIOSK_ICONS)} kiosk icons was reached.`, 'filename');
     }
     this.kioskIcons.set(name, bytes);
     return { success: true, filename: name };
+  }
+
+  /** The bytes must be what the extension says; an SVG must carry no script. */
+  private checkIconContent(name: string, bytes: Buffer): void {
+    const ext = name.split('.').pop()?.toLowerCase() ?? '';
+    if (ext === 'png') {
+      this.png(bytes, 'kiosk icon');
+    } else if (ext === 'jpg' || ext === 'jpeg') {
+      if (bytes.length < 3 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
+        throw new ValidationError('The kiosk icon must be a JPEG image.', 'filename');
+      }
+    } else {
+      const text = bytes.toString('utf8');
+      if (!/<svg[\s>]/i.test(text)) {
+        throw new ValidationError('The kiosk icon must be an SVG image.', 'filename');
+      }
+      if (/<\s*script/i.test(text) || /\son[a-z]+\s*=/i.test(text) || /javascript:/i.test(text)) {
+        throw new ValidationError('The SVG icon must not contain scripts or event handlers.', 'filename');
+      }
+    }
   }
 
   deleteKioskIcon(filename: unknown): { success: true } {

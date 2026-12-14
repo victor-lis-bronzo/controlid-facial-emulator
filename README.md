@@ -425,11 +425,12 @@ code 1, `face_template_enroll` error); replacing an existing face never is.
 
 ## Conformance tests
 
-`api/src/conformance/official-samples.test.ts` runs the emulator over **real HTTP** against faithful
-re-implementations of the official Control iD sample servers (*Servidor Online*, *Exemplo API Monitor*,
-*Exemplo API Modo Push*; routes, content types and answers as documented) and asserts what an integrator
-server really receives (paths, content types, fields, `uuid` pairing of `/push` and `/result`, `transactions`
-batches). They run with `npm test`.
+`api/src/conformance/official-samples.test.ts` holds contract tests: it runs the emulator over **real HTTP**
+against recording fakes of the official Control iD sample servers (*Servidor Online*, *Exemplo API Monitor*,
+*Exemplo API Modo Push*) that follow the routes, content types and answers those samples document. They are
+not the official code, so a pass shows the emulator honours the documented contract, not that it was run against
+the samples themselves. They assert what an integrator server receives (paths, content types, fields, `uuid`
+pairing of `/push` and `/result`, `transactions` batches) and run with `npm test`.
 
 ## Documented divergences
 

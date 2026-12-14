@@ -30,6 +30,7 @@ import type { Container } from './container.js';
 import type { ResolvedConfig } from './bootstrap.js';
 import { installErrorHandlers } from '../routes/errors.js';
 import {
+  extractSessionToken,
   makeRequireSession,
   registerSessionRoutes,
 } from '../routes/fcgi/session-routes.js';
@@ -56,9 +57,14 @@ import { MAX_PHOTO_BYTES } from '../routes/photo-validation.js';
 /** Symbol-free property name used to stash the raw request body for the tap. */
 const RAW_BODY_KEY = 'rawBody';
 
+/** Property name flagging a request that carried a valid session (see monitor.infer). */
+const VALID_SESSION_KEY = 'hasValidSession';
+
 /** Augment FastifyRequest with the raw-body stash written by the parsers. */
 declare module 'fastify' {
   interface FastifyRequest {
+    /** True when the request carried a valid session token (set by the monitor.infer hook). */
+    [VALID_SESSION_KEY]?: boolean;
     /** The raw request body string captured by the tolerant parsers. */
     [RAW_BODY_KEY]?: string;
   }
@@ -77,7 +83,7 @@ export interface BuildAppOptions {
  * `405` for a known path called with the wrong method (Req 1.6) while letting
  * genuinely unknown paths fall through to the `404` handler (Req 1.5).
  */
-const KNOWN_FCGI_ROUTES: Record<string, ReadonlyArray<'GET' | 'POST'>> = {
+export const KNOWN_FCGI_ROUTES: Record<string, ReadonlyArray<'GET' | 'POST'>> = {
   '/login.fcgi': ['POST'],
   '/session_is_valid.fcgi': ['POST'],
   '/logout.fcgi': ['POST'],
@@ -176,7 +182,57 @@ const KNOWN_FCGI_ROUTES: Record<string, ReadonlyArray<'GET' | 'POST'>> = {
   '/get_wpasupplicant_log.fcgi': ['GET'],
   '/get_openvpn_log.fcgi': ['GET'],
   '/check_port_availability.fcgi': ['POST'],
+  '/set_pro_operation_mode_and_reboot.fcgi': ['POST'],
+  '/upgrade_ten_thousand_face_templates.fcgi': ['POST'],
+  '/upgrade_fifteen_thousand_face_templates.fcgi': ['POST'],
+  '/upgrade_twenty_thousand_face_templates.fcgi': ['POST'],
+  '/upgrade_thirty_thousand_face_templates.fcgi': ['POST'],
+  '/upgrade_fifty_thousand_face_templates.fcgi': ['POST'],
+  '/upgrade_hundred_thousand_face_templates.fcgi': ['POST'],
+  '/make_sip_call.fcgi': ['POST'],
+  '/make_sip_conference.fcgi': ['POST'],
+  '/finalize_sip_call.fcgi': ['POST'],
+  '/get_sip_status.fcgi': ['POST'],
+  '/set_pjsip_audio_message.fcgi': ['POST'],
+  '/get_pjsip_audio_message.fcgi': ['POST'],
+  '/has_pjsip_audio_message.fcgi': ['POST'],
+  '/get_phone_icon.fcgi': ['GET'],
+  '/set_phone_icon.fcgi': ['POST'],
+  '/remove_phone_icon.fcgi': ['POST'],
+  '/set_audio_access_message.fcgi': ['POST'],
+  '/get_audio_access_message.fcgi': ['POST'],
+  '/has_audio_access_messages.fcgi': ['POST'],
+  '/get_kiosk_icons_list.fcgi': ['GET'],
+  '/get_kiosk_icon.fcgi': ['GET'],
+  '/set_kiosk_icon.fcgi': ['POST'],
+  '/delete_kiosk_icon.fcgi': ['POST'],
+  '/get_streaming_logo.fcgi': ['GET'],
+  '/set_streaming_logo.fcgi': ['POST'],
+  '/remove_streaming_logo.fcgi': ['POST'],
+  '/send_video.fcgi': ['POST'],
+  '/set_custom_video.fcgi': ['POST'],
+  '/remove_custom_video.fcgi': ['POST'],
+  '/set_system_network.fcgi': ['POST'],
+  '/check_ip_conflict.fcgi': ['POST'],
+  '/set_wifi_source.fcgi': ['POST'],
+  '/wifi_scan.fcgi': ['POST'],
+  '/set_wifi_settings.fcgi': ['POST'],
+  '/get_wifi_data.fcgi': ['POST'],
+  '/forget_wifi_connected_network.fcgi': ['POST'],
 };
+
+/** A route registered on the app (method + URL pattern). */
+export interface RegisteredRoute {
+  method: string;
+  url: string;
+}
+
+const REGISTERED_ROUTES = new WeakMap<FastifyInstance, RegisteredRoute[]>();
+
+/** Every route registered on an app built by {@link buildApp} (including the 405 catch-alls). */
+export function registeredRoutes(app: FastifyInstance): ReadonlyArray<RegisteredRoute> {
+  return REGISTERED_ROUTES.get(app) ?? [];
+}
 
 /**
  * The methods we register an explicit `405` catch-all for on a known path when
@@ -192,6 +248,18 @@ const CATCHALL_METHODS: ReadonlyArray<'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH
   'DELETE',
   'PATCH',
 ];
+
+/**
+ * The Monitor hostname for a caller address: IPv4 as is, IPv6 wrapped in brackets (the push URL is
+ * `http://<hostname>:<port>`), loopback ignored.
+ */
+export function monitorHostFor(ip: string): string | undefined {
+  const address = ip.replace(/^::ffff:/i, '').replace(/%.*$/, '');
+  if (address === '' || address === '127.0.0.1' || address === '::1') {
+    return undefined;
+  }
+  return address.includes(':') ? `[${address}]` : address;
+}
 
 /** True for paths whose bodies should be recorded by the inbound tap (Req 8.1). */
 function isInterceptablePath(path: string): boolean {
@@ -226,6 +294,13 @@ export async function buildApp(
   options: BuildAppOptions = {},
 ): Promise<FastifyInstance> {
   const app = Fastify({ logger: options.logger ?? false });
+  const routes: RegisteredRoute[] = [];
+  REGISTERED_ROUTES.set(app, routes);
+  app.addHook('onRoute', (route) => {
+    for (const method of Array.isArray(route.method) ? route.method : [route.method]) {
+      routes.push({ method, url: route.url });
+    }
+  });
 
   // Cancel the mocked hardware's real-time timers on shutdown.
   app.addHook('onClose', async () => {
@@ -309,13 +384,22 @@ export async function buildApp(
 
   // --- monitor.infer: follow the last server that contacted the device. ---
   // With `monitor.infer` = 1 the Monitor hostname becomes the address of whoever called a
-  // `.fcgi` endpoint last (docs: "Introdução ao Monitor"). Loopback callers are ignored.
-  app.addHook('onRequest', async (request) => {
+  // `.fcgi` endpoint last (docs: "Introdução ao Monitor"). Only callers holding a valid session
+  // count (an anonymous or failed-login request must not redirect the notifications), and the
+  // hostname is only rewritten once the request succeeded. Loopback callers are ignored.
+  app.addHook('preHandler', async (request) => {
     if (!pathOf(request).endsWith('.fcgi')) {
       return;
     }
-    const address = request.ip.replace(/^::ffff:/, '');
-    if (address === '' || address === '127.0.0.1' || address === '::1') {
+    const verdict = await container.sessions.validate(extractSessionToken(request));
+    request[VALID_SESSION_KEY] = verdict === 'valid';
+  });
+  app.addHook('onResponse', async (request, reply) => {
+    if (request[VALID_SESSION_KEY] !== true || reply.statusCode >= 300) {
+      return;
+    }
+    const address = monitorHostFor(request.ip);
+    if (address === undefined) {
       return;
     }
     try {

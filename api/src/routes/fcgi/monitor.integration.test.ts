@@ -339,11 +339,18 @@ describe('door', () => {
 
   it('has one implementation: the dao of the door action and its door push both come from the notifier', async () => {
     await boot();
+    // Relay 2 is disabled: the action does nothing and nothing is reported.
     await h.post('/execute_actions.fcgi', { actions: [{ action: 'door', parameters: 'door=2' }] });
+    expect(await h.pushesTo('door')).toHaveLength(0);
+    expect(await h.pushesTo('dao')).toHaveLength(0);
     await h.post('/set_configuration.fcgi', { general: { relay2_enabled: 1 } });
     await h.post('/execute_actions.fcgi', { actions: [{ action: 'door', parameters: 'door=2' }] });
-    const endpoints = (await h.pushesTo('door')).length + (await h.pushesTo('dao')).length;
-    expect(endpoints).toBeGreaterThan(0);
+    const doors = await h.pushesTo('door');
+    expect(doors.map((p) => p.body)).toEqual([{ door: { id: 2, open: true }, device_id: DEVICE_ID, time: NOW_S }]);
+    const dao = await h.pushesTo('dao');
+    expect(dao.map((p) => p.body.object_changes.map((c: { object: string; type: string }) => [c.object, c.type]))).toEqual([
+      [['access_logs', 'inserted']],
+    ]);
   });
 });
 
@@ -395,7 +402,7 @@ describe('dao of an access log carries the fields integrations validate (issue #
     const user = await h.createUser();
     await h.panel('POST', '/api/simulate/authorized', { userId: user });
     const dao = (await h.pushesTo('dao')).find((p) => p.body.object_changes[0].object === 'access_logs');
-    expect(dao).toBeDefined();
+    expect(dao?.endpoint).toBe('dao');
     expect(typeof dao?.body.time).toBe('number');
     expect(typeof dao?.body.device_id).toBe('number');
     const values = dao?.body.object_changes[0].values as Record<string, unknown>;
@@ -487,6 +494,35 @@ describe('monitor.infer', () => {
     });
     const monitor = (await h.post('/get_configuration.fcgi', { monitor: ['hostname'] })).body.monitor;
     expect(monitor.hostname).toBe('10.1.2.3');
+  });
+
+  it('ignores callers without a valid session (no login, bad login, bad token, unknown route)', async () => {
+    await boot();
+    await h.configureMonitor({ infer: 1 });
+    const call = (url: string, payload?: Record<string, unknown>): Promise<unknown> =>
+      h.app.app.inject({ method: 'POST', url, payload, remoteAddress: '10.9.9.9' });
+    expect((await call('/login.fcgi', { login: 'admin', password: 'wrong' }) as { statusCode: number }).statusCode).toBe(401);
+    expect((await call('/login.fcgi', {}) as { statusCode: number }).statusCode).toBe(400);
+    expect((await call('/get_configuration.fcgi?session=bogus', { monitor: ['hostname'] }) as { statusCode: number }).statusCode).toBe(401);
+    expect((await call('/session_is_valid.fcgi') as { statusCode: number }).statusCode).toBe(200);
+    expect((await call(`/nope.fcgi?session=${h.token}`) as { statusCode: number }).statusCode).toBe(404);
+    const monitor = (await h.post('/get_configuration.fcgi', { monitor: ['hostname'] })).body.monitor;
+    expect(monitor.hostname).toBe('192.168.0.20');
+  });
+
+  it('wraps an IPv6 caller in brackets and ignores IPv4-mapped loopback', async () => {
+    await boot();
+    await h.configureMonitor({ infer: 1 });
+    const hostname = async (): Promise<string> =>
+      (await h.post('/get_configuration.fcgi', { monitor: ['hostname'] })).body.monitor.hostname as string;
+    const call = (remoteAddress: string): Promise<unknown> =>
+      h.app.app.inject({ method: 'POST', url: `/session_is_valid.fcgi?session=${h.token}`, remoteAddress });
+    await call('::ffff:127.0.0.1');
+    expect(await hostname()).toBe('192.168.0.20');
+    await call('2001:db8::5');
+    expect(await hostname()).toBe('[2001:db8::5]');
+    await call('::ffff:10.1.2.4');
+    expect(await hostname()).toBe('10.1.2.4');
   });
 
   it('keeps the hostname when disabled', async () => {

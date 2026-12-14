@@ -397,7 +397,7 @@ export class FaceService {
   }
 
   /** Whether enrolling a face for `userId` would exceed the licence (replacing an existing face never does). */
-  private isFull(userId: number): boolean {
+  isFull(userId: number): boolean {
     const max = this.deps.capacity?.maxFaces();
     return (
       max !== undefined &&

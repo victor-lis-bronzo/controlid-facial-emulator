@@ -126,7 +126,14 @@ export class CapacityService {
     await this.deps.wipeAndReboot();
   }
 
-  /** The licences survive a factory reset; only the mode returns to the licensed default. */
+  /**
+   * A factory reset without `keep_all_config`: the licences survive, only the active mode returns to
+   * the licensed default (the Lite tier). Docs do not say otherwise.
+   */
+  resetMode(): void {
+    this.deps.state.delete(MODE_KEY);
+  }
+
   private assertOffered(tier: ProMode): void {
     if (!offered(this.deps.deviceModel, this.deps.firmwareLine).includes(tier)) {
       throw new ValidationError(

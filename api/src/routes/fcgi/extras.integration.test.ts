@@ -21,6 +21,9 @@ afterEach(async () => {
 
 const png = (): Buffer => syntheticPng(200, 200, 1);
 const wav = (n = 10): Buffer => Buffer.alloc(n, 1);
+const jpeg = (): Buffer => Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46]);
+const svg = (body = ''): Buffer => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" ${body}><rect/></svg>`);
+const MB2 = 2 * 1024 * 1024;
 
 describe('SIP intercom', () => {
   it('is not available on a Lite iDFace', async () => {
@@ -65,6 +68,36 @@ describe('SIP intercom', () => {
   });
 });
 
+describe('chunked upload limits', () => {
+  it('accepts a chunk of exactly 2 MB and rejects one over MAX_CHUNK_BYTES', async () => {
+    const h = await boot();
+    const ok = await h.binary('/set_pjsip_audio_message.fcgi?current=1&total=2', Buffer.alloc(MB2, 1));
+    expect(ok.status).toBe(200);
+    expect((await h.binary('/set_pjsip_audio_message.fcgi?current=2&total=2', wav(4))).status).toBe(200);
+    expect((await h.post('/get_pjsip_audio_message.fcgi')).rawBytes.length).toBe(MB2 + 4);
+    const over = await h.binary('/set_pjsip_audio_message.fcgi?current=1&total=2', Buffer.alloc(MB2 + 1, 1));
+    expect(over.status).toBe(413);
+  });
+
+  it('takes 2 MB chunks on every upload route', async () => {
+    const h = await boot();
+    const big = Buffer.alloc(MB2, 1);
+    expect((await h.binary('/set_audio_access_message.fcgi?event=authorized&current=1&total=3', big)).status).toBe(200);
+    expect((await h.binary('/send_video.fcgi?current=1&total=10', big)).status).toBe(200);
+  });
+
+  it('rejects a total that exceeds the size limit and a file larger than it', async () => {
+    const h = await boot();
+    // 5 MB audio limit -> at most 3 chunks of 2 MB.
+    expect((await h.binary('/set_pjsip_audio_message.fcgi?current=1&total=4', wav())).status).toBe(400);
+    const big = Buffer.alloc(MB2, 1);
+    expect((await h.binary('/set_pjsip_audio_message.fcgi?current=1&total=3', big)).status).toBe(200);
+    expect((await h.binary('/set_pjsip_audio_message.fcgi?current=2&total=3', big)).status).toBe(200);
+    expect((await h.binary('/set_pjsip_audio_message.fcgi?current=3&total=3', big)).status).toBe(400);
+    expect((await h.post('/has_pjsip_audio_message.fcgi')).body).toEqual({ file_exists: false });
+  });
+});
+
 describe('spoken access messages', () => {
   it('uploads per event and reports which exist', async () => {
     const h = await boot(IDFACE_V6);
@@ -86,8 +119,9 @@ describe('kiosk icons', () => {
   it('lists, uploads (max 4), reads and deletes', async () => {
     const h = await boot();
     expect((await h.get('/get_kiosk_icons_list.fcgi')).body).toEqual({ icons: [], max_files: 4 });
-    for (const name of ['a.png', 'b.svg', 'c.jpg', 'd.jpeg']) {
-      expect((await h.binary(`/set_kiosk_icon.fcgi?filename=${name}`, png())).body).toEqual({ success: true, filename: name });
+    const content: Record<string, Buffer> = { 'a.png': png(), 'b.svg': svg(), 'c.jpg': jpeg(), 'd.jpeg': jpeg() };
+    for (const [name, bytes] of Object.entries(content)) {
+      expect((await h.binary(`/set_kiosk_icon.fcgi?filename=${name}`, bytes)).body).toEqual({ success: true, filename: name });
     }
     expect((await h.binary('/set_kiosk_icon.fcgi?filename=e.png', png())).status).toBe(400);
     expect((await h.binary('/set_kiosk_icon.fcgi?filename=a.png', png())).status).toBe(200); // replace
@@ -96,6 +130,37 @@ describe('kiosk icons', () => {
     expect((await h.get('/get_kiosk_icon.fcgi?filename=b.svg')).type).toContain('image/svg+xml');
     expect((await h.get('/get_kiosk_icon.fcgi?filename=zz.png')).status).toBe(404);
     expect((await h.call('POST', '/delete_kiosk_icon.fcgi?filename=a.png', {})).body).toEqual({ success: true });
+  });
+
+  it('serves icons as inert files (nosniff + sandboxed CSP)', async () => {
+    const h = await boot();
+    await h.binary('/set_kiosk_icon.fcgi?filename=b.svg', svg());
+    await h.binary('/set_phone_icon.fcgi', png());
+    await h.binary('/set_streaming_logo.fcgi', png());
+    for (const path of ['/get_kiosk_icon.fcgi?filename=b.svg', '/get_phone_icon.fcgi', '/get_streaming_logo.fcgi']) {
+      const res = await h.app.app.inject({ method: 'GET', url: `${path}${path.includes('?') ? '&' : '?'}session=${h.token}` });
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['x-content-type-options']).toBe('nosniff');
+      expect(res.headers['content-security-policy']).toBe("sandbox; default-src 'none'");
+    }
+  });
+
+  it('validates the content of an icon against its extension', async () => {
+    const h = await boot();
+    const set = (name: string, bytes: Buffer): Promise<{ status: number }> =>
+      h.binary(`/set_kiosk_icon.fcgi?filename=${name}`, bytes);
+    expect((await set('a.png', jpeg())).status).toBe(400);
+    expect((await set('a.png', Buffer.from('nope'))).status).toBe(400);
+    expect((await set('a.jpg', png())).status).toBe(400);
+    expect((await set('a.jpeg', Buffer.from('nope'))).status).toBe(400);
+    expect((await set('a.svg', png())).status).toBe(400);
+    expect((await set('a.svg', Buffer.from('<html></html>'))).status).toBe(400);
+    expect((await set('a.svg', Buffer.from('<svg><script>alert(1)</script></svg>'))).status).toBe(400);
+    expect((await set('a.svg', Buffer.from('<svg><SCRIPT src=x></SCRIPT></svg>'))).status).toBe(400);
+    expect((await set('a.svg', svg('onload="alert(1)"'))).status).toBe(400);
+    expect((await set('a.svg', Buffer.from("<svg><rect onclick = 'x()'/></svg>"))).status).toBe(400);
+    expect((await set('a.svg', svg())).status).toBe(200);
+    expect((await h.get('/get_kiosk_icons_list.fcgi')).body.icons).toEqual([{ filename: 'a.svg' }]);
   });
 
   it('exists on the iDFace Max and on any V8, not on an iDFace V6', async () => {
@@ -184,6 +249,8 @@ describe('network', () => {
     const h = await boot();
     expect((await h.post('/check_ip_conflict.fcgi', { interface: '1', ip: '192.168.0.129' })).body).toEqual({ conflict: false });
     expect((await h.post('/check_ip_conflict.fcgi', { interface: '2', ip: '192.168.0.129' })).body).toEqual({ conflict: true });
+    expect((await h.post('/check_ip_conflict.fcgi', { interface: 1, ip: '192.168.0.129' })).body).toEqual({ conflict: false });
+    expect((await h.post('/check_ip_conflict.fcgi', { interface: 2, ip: '192.168.0.129' })).body).toEqual({ conflict: true });
     expect((await h.post('/check_ip_conflict.fcgi', { ip: 'bad' })).status).toBe(400);
   });
 
@@ -221,5 +288,17 @@ describe('Wi-Fi (V8 only)', () => {
     });
     await h.post('/forget_wifi_connected_network.fcgi');
     expect((await h.post('/get_wifi_data.fcgi')).body.status).toBe('not_connected');
+  });
+
+  it('rejects an unknown wifi source and keeps the connection when the source is unchanged', async () => {
+    const h = await boot(MAX_V8);
+    expect((await h.post('/set_wifi_source.fcgi', { source: 'bluetooth' })).status).toBe(400);
+    expect((await h.post('/set_wifi_source.fcgi', {})).status).toBe(400);
+    await h.post('/set_wifi_source.fcgi', { source: 'internal' });
+    await h.post('/set_wifi_settings.fcgi', { ssid: 'Corporativa', psk: 'senha123' });
+    expect((await h.post('/set_wifi_source.fcgi', { source: 'internal' })).status).toBe(200);
+    expect((await h.post('/get_wifi_data.fcgi')).body).toMatchObject({ status: 'connected', ssid: 'Corporativa' });
+    expect((await h.post('/set_wifi_source.fcgi', { source: 'usb' })).status).toBe(200);
+    expect((await h.post('/get_wifi_data.fcgi')).body).toMatchObject({ status: 'not_connected', source: 'usb' });
   });
 });

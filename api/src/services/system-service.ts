@@ -57,7 +57,7 @@ export interface SystemServiceDeps {
   photos: PhotoStorage;
   info: SystemInfoSource;
   /** Face capacity tiers (`biometrics`); absent = the model's fixed Lite figures. */
-  capacity?: { maxFaces(): number; maxPossibleFaces(): number };
+  capacity?: { maxFaces(): number; maxPossibleFaces(): number; resetMode(): void };
   /** Saved network settings (`set_system_network`) shown in `network`. */
   network?: { overrides(): Record<string, unknown> };
   /** The mocked hardware: a reboot drops its relay timers, a factory reset clears it. */
@@ -282,6 +282,7 @@ export class SystemService {
         // The saved network and Wi-Fi settings (`set_system_network`, `set_wifi_settings`).
         state.deleteMany(['network', 'wifi']);
       }
+      this.deps.capacity?.resetMode();
       credentials.resetToFactory();
       this.deps.clock.reset();
     }

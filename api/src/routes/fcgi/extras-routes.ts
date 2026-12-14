@@ -2,9 +2,20 @@
  * Device extras routes (#173, #174): SIP intercom, spoken access messages, kiosk icons and the
  * streaming logo / custom video. Thin translators over {@link ExtrasService}.
  */
-import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
+import type { FastifyInstance, FastifyReply, preHandlerHookHandler } from 'fastify';
 import type { Container } from '../../composition/container.js';
-import { binaryBody, bodyOf, queryOf } from './face-routes.js';
+import { BINARY_BODY_LIMIT, binaryBody, bodyOf, queryOf } from './face-routes.js';
+
+/**
+ * Stored files come from the API clients: serve them as inert downloads (an SVG must never run
+ * script in the emulator's origin).
+ */
+function hardenedImage(reply: FastifyReply, mime: string): void {
+  reply
+    .type(mime)
+    .header('x-content-type-options', 'nosniff')
+    .header('content-security-policy', "sandbox; default-src 'none'");
+}
 
 export function registerExtrasRoutes(
   app: FastifyInstance,
@@ -13,6 +24,8 @@ export function registerExtrasRoutes(
 ): void {
   const { extras } = container;
   const guard = { preHandler: requireSession };
+  // Chunked / binary uploads: a 2 MB chunk must reach the service (the default limit is 1 MB).
+  const binary = { preHandler: requireSession, bodyLimit: BINARY_BODY_LIMIT };
 
   // --- SIP intercom -----------------------------------------------------------------
   app.post('/make_sip_call.fcgi', guard, async (request, reply) => {
@@ -34,7 +47,7 @@ export function registerExtrasRoutes(
     reply.type('application/json');
     return extras.sipStatus();
   });
-  app.post('/set_pjsip_audio_message.fcgi', guard, async (request, reply) => {
+  app.post('/set_pjsip_audio_message.fcgi', binary, async (request, reply) => {
     extras.setSipAudio(queryOf(request), binaryBody(request));
     reply.type('application/json');
     return {};
@@ -50,10 +63,10 @@ export function registerExtrasRoutes(
   });
   app.get('/get_phone_icon.fcgi', guard, async (_request, reply) => {
     const bytes = extras.getPhoneIcon();
-    reply.type('image/png');
+    hardenedImage(reply, 'image/png');
     return bytes;
   });
-  app.post('/set_phone_icon.fcgi', guard, async (request, reply) => {
+  app.post('/set_phone_icon.fcgi', binary, async (request, reply) => {
     extras.setPhoneIcon(binaryBody(request));
     reply.type('application/json');
     return {};
@@ -65,7 +78,7 @@ export function registerExtrasRoutes(
   });
 
   // --- spoken access messages -------------------------------------------------------
-  app.post('/set_audio_access_message.fcgi', guard, async (request, reply) => {
+  app.post('/set_audio_access_message.fcgi', binary, async (request, reply) => {
     extras.setAccessAudio(queryOf(request), binaryBody(request));
     reply.type('application/json');
     return {};
@@ -88,10 +101,10 @@ export function registerExtrasRoutes(
   });
   app.get('/get_kiosk_icon.fcgi', guard, async (request, reply) => {
     const icon = extras.getKioskIcon(queryOf(request).filename);
-    reply.type(icon.mime);
+    hardenedImage(reply, icon.mime);
     return icon.bytes;
   });
-  app.post('/set_kiosk_icon.fcgi', guard, async (request, reply) => {
+  app.post('/set_kiosk_icon.fcgi', binary, async (request, reply) => {
     reply.type('application/json');
     return extras.setKioskIcon(queryOf(request).filename, binaryBody(request));
   });
@@ -103,10 +116,10 @@ export function registerExtrasRoutes(
   // --- streaming --------------------------------------------------------------------
   app.get('/get_streaming_logo.fcgi', guard, async (_request, reply) => {
     const bytes = extras.getStreamingLogo();
-    reply.type('image/png');
+    hardenedImage(reply, 'image/png');
     return bytes;
   });
-  app.post('/set_streaming_logo.fcgi', guard, async (request, reply) => {
+  app.post('/set_streaming_logo.fcgi', binary, async (request, reply) => {
     extras.setStreamingLogo(binaryBody(request));
     reply.type('application/json');
     return {};
@@ -116,7 +129,7 @@ export function registerExtrasRoutes(
     reply.type('application/json');
     return {};
   });
-  app.post('/send_video.fcgi', guard, async (request, reply) => {
+  app.post('/send_video.fcgi', binary, async (request, reply) => {
     extras.sendVideo(queryOf(request), binaryBody(request));
     reply.type('application/json');
     return {};
