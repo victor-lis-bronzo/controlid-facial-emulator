@@ -1,3 +1,19 @@
+/** `sec_boxs` keeps its 64-bit hardware uid as TEXT (a JS number would round it above 2^53). */
+function sqliteSecBoxsDdl(table: string): string {
+  return `CREATE TABLE IF NOT EXISTS ${table} (
+    id TEXT PRIMARY KEY,
+    version TEXT,
+    name TEXT,
+    enabled TEXT,
+    relay_timeout TEXT,
+    door_sensor_enabled TEXT,
+    door_sensor_idle TEXT,
+    auto_close_enabled TEXT,
+    give_up_enabled TEXT,
+    rex_mode TEXT
+  )`;
+}
+
 /**
  * Database connection factory for the Control-iD Facial Emulator.
  *
@@ -226,18 +242,7 @@ const CREATE_TABLE_STATEMENTS: readonly string[] = [
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL
   )`,
-  `CREATE TABLE IF NOT EXISTS sec_boxs (
-    id INTEGER PRIMARY KEY,
-    version TEXT,
-    name TEXT,
-    enabled TEXT,
-    relay_timeout TEXT,
-    door_sensor_enabled TEXT,
-    door_sensor_idle TEXT,
-    auto_close_enabled TEXT,
-    give_up_enabled TEXT,
-    rex_mode TEXT
-  )`,
+  sqliteSecBoxsDdl('sec_boxs'),
   `CREATE TABLE IF NOT EXISTS contacts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT,
@@ -529,11 +534,35 @@ function tableColumns(db: DrizzleDb, table: string): string[] {
 }
 
 /**
+ * Databases of earlier releases keep `sec_boxs.id` as INTEGER. Rebuild the table with a TEXT id,
+ * copying every row and column, so 64-bit uids survive a read.
+ */
+function migrateSecBoxIds(db: DrizzleDb): void {
+  const info = db.$client.prepare('PRAGMA table_info(sec_boxs)').all() as { name: string; type: string }[];
+  if (info.find((c) => c.name === 'id')?.type.toUpperCase() !== 'INTEGER') {
+    return;
+  }
+  const rebuild = db.$client.transaction(() => {
+    db.$client.exec('ALTER TABLE sec_boxs RENAME TO sec_boxs_old');
+    db.$client.exec(sqliteSecBoxsDdl('sec_boxs'));
+    const shared = info
+      .map((c) => c.name)
+      .filter((name) => tableColumns(db, 'sec_boxs').includes(name));
+    const list = shared.join(', ');
+    const values = shared.map((name) => (name === 'id' ? 'CAST(id AS TEXT)' : name)).join(', ');
+    db.$client.exec(`INSERT INTO sec_boxs (${list}) SELECT ${values} FROM sec_boxs_old`);
+    db.$client.exec('DROP TABLE sec_boxs_old');
+  });
+  rebuild();
+}
+
+/**
  * Bring a database created by an older version up to the current schema:
  * rename columns, add missing columns, enforce documented uniqueness and seed
  * the read-only lookup tables. Idempotent, additive, and never drops data.
  */
 function migrate(db: DrizzleDb): void {
+  migrateSecBoxIds(db);
   for (const [table, from, to] of RENAMED_COLUMNS) {
     const cols = tableColumns(db, table);
     if (cols.includes(from) && !cols.includes(to)) {

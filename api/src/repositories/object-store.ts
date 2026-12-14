@@ -550,6 +550,13 @@ export class ObjectStore {
     const resolved = this.resolveColumns(def, value, 'value');
     this.checkRecord(object, value);
     const insertValues = this.toSchemaValues(object, resolved, value);
+    if (object === 'sec_boxs' && (value.id === undefined || value.id === null)) {
+      // A text key has no rowid alias to auto-assign: take the next free number.
+      const max = this.db.$client
+        .prepare('SELECT MAX(CAST(id AS INTEGER)) AS m FROM sec_boxs')
+        .get() as { m: number | null };
+      (insertValues as Record<string, unknown>).id = String((max.m ?? 0) + 1);
+    }
     try {
       const result = this.db
         // Drizzle's generic insert type cannot be expressed over the dynamic
@@ -558,6 +565,10 @@ export class ObjectStore {
         .insert(def.table as any)
         .values(insertValues)
         .run();
+      if (object === 'sec_boxs') {
+        // The key is the hardware uid, not the rowid.
+        return Number((insertValues as Record<string, unknown>).id);
+      }
       return Number(result.lastInsertRowid);
     } catch (error) {
       if (isConstraintError(error)) {
