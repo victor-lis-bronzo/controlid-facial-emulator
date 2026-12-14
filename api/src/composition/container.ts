@@ -202,8 +202,12 @@ export function buildContainer(
     password: resolved.password,
   });
   const ntp = new NtpService(deviceState);
-  // Sessions run on the host clock: moving the device clock (set_system_time) must not expire them (#167).
-  const sessions = new SessionService(db, overrides.now ?? Date.now);
+  // Sessions run on the host clock: moving the device clock (set_system_time) must not expire them (#167),
+  // unless EMULATOR_SESSIONS_FOLLOW_DEVICE_CLOCK=1 asks for the device clock.
+  const sessions = new SessionService(
+    db,
+    resolved.sessionsFollowDeviceClock === true ? clock.now : (overrides.now ?? Date.now),
+  );
   const logger = new InterceptionLogger(db);
 
   const pushEngine = new PushEngine({
