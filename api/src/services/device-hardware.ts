@@ -984,7 +984,7 @@ export class DeviceHardware {
           timestamp: String(Math.floor(this.deps.now() / 1000)),
         },
       ]);
-      return ids[0];
+      return ids[0] === undefined ? undefined : Number(ids[0]);
     });
   }
 
@@ -1001,7 +1001,7 @@ export class DeviceHardware {
           timestamp: String(Math.floor(this.deps.now() / 1000)),
         },
       ]);
-      return ids[0];
+      return ids[0] === undefined ? undefined : Number(ids[0]);
     });
   }
 }

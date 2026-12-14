@@ -95,7 +95,8 @@ export interface CreateObjectsRequest {
 
 /** `POST /create_objects.fcgi` response: `{ "ids": [8] }`. */
 export interface CreateObjectsResponse {
-  ids: number[];
+  /** Plain numbers; a `bigint` only for a SecBox id above 2^53 (written as an exact JSON number). */
+  ids: (number | bigint)[];
 }
 
 /* -------------------------------------------------------------------------- */
