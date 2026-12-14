@@ -1,6 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { fmt } from '../lib/format.ts';
 import { useFcgi } from '../hooks/useFcgi.ts';
+import { useDeviceInfo } from '../hooks/useDeviceInfo.ts';
+import { licenseLabel } from '../lib/device.ts';
+import { Badge, Meter } from '../components/ui.tsx';
 
 interface DashboardCounts {
   users: number;
@@ -44,6 +49,106 @@ const COUNT_CARDS: CountCardDef[] = [
   { key: 'portals', label: 'Portais', path: '/admin/portals' },
   { key: 'accessRules', label: 'Regras de Acesso', path: '/admin/access-rules' },
 ];
+
+interface Integration {
+  monitor: boolean;
+  push: boolean;
+  online: boolean;
+}
+
+/** Identity, face capacity and integration status of the reader (each part is best effort). */
+function DeviceSummary() {
+  const { fcgiFetch } = useFcgi();
+  const { info } = useDeviceInfo();
+  const [used, setUsed] = useState<number | null>(null);
+  const [integration, setIntegration] = useState<Integration | null>(null);
+
+  useEffect(() => {
+    fcgiFetch<{ user_ids?: number[] }>('/user_list_images.fcgi', { method: 'POST', body: '{}' })
+      .then((out) => setUsed((out.user_ids ?? []).length))
+      .catch(() => setUsed(null));
+    fcgiFetch<Record<string, Record<string, string> | undefined>>('/get_configuration.fcgi', {
+      method: 'POST',
+      body: JSON.stringify({
+        monitor: ['hostname'],
+        push_server: ['push_remote_address'],
+        general: ['online'],
+      }),
+    })
+      .then((config) =>
+        setIntegration({
+          monitor: (config.monitor?.hostname ?? '') !== '',
+          push: (config.push_server?.push_remote_address ?? '') !== '',
+          online: config.general?.online === '1',
+        }),
+      )
+      .catch(() => setIntegration(null));
+  }, [fcgiFetch]);
+
+  if (!info) return null;
+
+  const modes = integration
+    ? [integration.monitor && 'Monitor', integration.push && 'Push'].filter(Boolean).join(' · ') || 'Nenhum'
+    : '—';
+
+  return (
+    <div className="mb-6 space-y-4">
+      <div className="rounded-xl border border-slate-800 bg-slate-900 p-5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-base font-semibold text-white">{info.model}</h3>
+            <p className="text-sm text-slate-400 mt-1">
+              Linha {info.line} · firmware {info.version}
+            </p>
+          </div>
+          <Badge tone="ok">Online</Badge>
+        </div>
+        <dl className="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
+          <div>
+            <dt className="text-xs font-semibold uppercase tracking-wider text-slate-400">Serial</dt>
+            <dd className="font-mono text-xs text-slate-200 mt-1">{info.serial}</dd>
+          </div>
+          <div>
+            <dt className="text-xs font-semibold uppercase tracking-wider text-slate-400">Device ID</dt>
+            <dd className="font-mono text-xs text-slate-200 mt-1">{info.deviceId}</dd>
+          </div>
+          <div>
+            <dt className="text-xs font-semibold uppercase tracking-wider text-slate-400">Endereço</dt>
+            <dd className="font-mono text-xs text-slate-200 mt-1">{info.ip}</dd>
+          </div>
+          <div>
+            <dt className="text-xs font-semibold uppercase tracking-wider text-slate-400">Licença</dt>
+            <dd className="text-slate-200 mt-1">{licenseLabel(info)}</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div className="grid md:grid-cols-3 gap-4">
+        <div className="md:col-span-2 rounded-xl border border-slate-800 bg-slate-900 p-5 shadow-sm space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-300">Capacidade de faces</h3>
+            <Link to="/admin/capacity" className="text-xs font-semibold text-sky-400 hover:text-sky-300">
+              Gerenciar licença
+            </Link>
+          </div>
+          <Meter used={used ?? 0} max={info.maxFaces} label="Uso de faces" />
+          <p className="text-sm text-slate-300">
+            {used === null ? '—' : fmt(used)} de {fmt(info.maxFaces)} faces cadastradas · licença {licenseLabel(info)}
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-slate-800 bg-slate-900 p-5 shadow-sm space-y-2">
+          <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-300">Integração</h3>
+          <p className="text-sm text-slate-200">{modes}</p>
+          <p className="text-xs text-slate-400">Online {integration?.online ? 'ligado' : 'desligado'}</p>
+          <Link to="/admin/settings" className="text-xs font-semibold text-sky-400 hover:text-sky-300">
+            Configurações
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function DashboardPage() {
   const { fcgiFetch } = useFcgi();
@@ -122,6 +227,8 @@ export function DashboardPage() {
           {error}
         </div>
       )}
+
+      <DeviceSummary />
 
       {loading ? (
         <div className="p-8 text-center text-sm text-slate-400">Carregando...</div>

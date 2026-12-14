@@ -23,9 +23,48 @@ const NAV_MODULES: NavModule[] = [
   { name: 'Configurações', path: '/admin/settings', enabled: true },
 ];
 
+const NAV_DEVICE: NavModule[] = [
+  { name: 'Licença e capacidade', path: '/admin/capacity', enabled: true },
+  { name: 'Rede e Wi-Fi', path: '/admin/network', enabled: true },
+  { name: 'Interfonia SIP', path: '/admin/sip', enabled: true },
+  { name: 'Personalização', path: '/admin/customization', enabled: true },
+];
+
 export function WebGuiLayout({ children }: WebGuiLayoutProps) {
   const { logout } = useAuth();
   const location = useLocation();
+
+  const renderModule = (module: NavModule) => {
+    if (module.enabled && module.path) {
+      const isActive = location.pathname === module.path;
+      return (
+        <NavLink
+          key={module.name}
+          to={module.path}
+          aria-current={isActive ? 'page' : undefined}
+          className={`flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+            isActive
+              ? 'bg-sky-500/15 text-sky-400 border border-sky-500/30'
+              : 'text-slate-300 hover:bg-slate-800/60 hover:text-white'
+          }`}
+        >
+          <span>{module.name}</span>
+        </NavLink>
+      );
+    }
+
+    return (
+      <div
+        key={module.name}
+        className="flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium text-slate-400 cursor-not-allowed select-none opacity-80"
+      >
+        <span>{module.name}</span>
+        <span className="text-[10px] uppercase font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700/50">
+          Em breve
+        </span>
+      </div>
+    );
+  };
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
@@ -65,37 +104,13 @@ export function WebGuiLayout({ children }: WebGuiLayoutProps) {
             Módulos da Leitora
           </div>
           <nav className="space-y-1" aria-label="Navegação do WebGUI">
-            {NAV_MODULES.map((module) => {
-              if (module.enabled && module.path) {
-                const isActive = location.pathname === module.path;
-                return (
-                  <NavLink
-                    key={module.name}
-                    to={module.path}
-                    aria-current={isActive ? 'page' : undefined}
-                    className={`flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                      isActive
-                        ? 'bg-sky-500/15 text-sky-400 border border-sky-500/30'
-                        : 'text-slate-300 hover:bg-slate-800/60 hover:text-white'
-                    }`}
-                  >
-                    <span>{module.name}</span>
-                  </NavLink>
-                );
-              }
-
-              return (
-                <div
-                  key={module.name}
-                  className="flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium text-slate-400 cursor-not-allowed select-none opacity-80"
-                >
-                  <span>{module.name}</span>
-                  <span className="text-[10px] uppercase font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700/50">
-                    Em breve
-                  </span>
-                </div>
-              );
-            })}
+            {NAV_MODULES.map(renderModule)}
+          </nav>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 px-3 mt-6 mb-2">
+            Dispositivo
+          </div>
+          <nav className="space-y-1" aria-label="Navegação do dispositivo">
+            {NAV_DEVICE.map(renderModule)}
           </nav>
         </aside>
 

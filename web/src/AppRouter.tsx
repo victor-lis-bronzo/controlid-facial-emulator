@@ -8,6 +8,10 @@ import { PortalsPage } from './pages/PortalsPage.tsx';
 import { AccessRulesPage } from './pages/AccessRulesPage.tsx';
 import { AccessLogsPage } from './pages/AccessLogsPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
+import { CapacityPage } from './pages/CapacityPage.tsx';
+import { NetworkPage } from './pages/NetworkPage.tsx';
+import { SipPage } from './pages/SipPage.tsx';
+import { CustomizationPage } from './pages/CustomizationPage.tsx';
 import { DebugConsolePage } from './pages/DebugConsolePage.tsx';
 import { ProtectedRoute } from './components/ProtectedRoute.tsx';
 import { WebGuiLayout } from './components/WebGuiLayout.tsx';
@@ -98,6 +102,46 @@ export function AppRouter() {
           <ProtectedRoute>
             <WebGuiLayout>
               <SettingsPage />
+            </WebGuiLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/capacity"
+        element={
+          <ProtectedRoute>
+            <WebGuiLayout>
+              <CapacityPage />
+            </WebGuiLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/network"
+        element={
+          <ProtectedRoute>
+            <WebGuiLayout>
+              <NetworkPage />
+            </WebGuiLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/sip"
+        element={
+          <ProtectedRoute>
+            <WebGuiLayout>
+              <SipPage />
+            </WebGuiLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/customization"
+        element={
+          <ProtectedRoute>
+            <WebGuiLayout>
+              <CustomizationPage />
             </WebGuiLayout>
           </ProtectedRoute>
         }

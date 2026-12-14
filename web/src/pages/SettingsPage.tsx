@@ -7,10 +7,11 @@ const REQUESTED = {
   monitor: ['hostname', 'port', 'path', 'request_timeout'],
   general: ['online', 'local_identification'],
   online_client: ['server_id'],
+  face_id: ['totp_enabled', 'totp_window_size', 'totp_window_num', 'totp_single_use'],
 };
 
 type Values = Record<string, string>;
-type Section = 'push' | 'monitor' | 'online';
+type Section = 'push' | 'monitor' | 'online' | 'totp' | 'rex';
 
 interface Feedback {
   section: Section;
@@ -39,10 +40,11 @@ interface CardProps {
   feedback: Feedback | null;
   onSubmit: (event: FormEvent) => void;
   extra?: ReactNode;
-  children: ReactNode;
+  submitLabel?: string;
+  children?: ReactNode;
 }
 
-function Card({ title, description, feedback, onSubmit, extra, children }: CardProps) {
+function Card({ title, description, feedback, onSubmit, extra, submitLabel = 'Salvar', children }: CardProps) {
   return (
     <form
       aria-label={title}
@@ -56,7 +58,7 @@ function Card({ title, description, feedback, onSubmit, extra, children }: CardP
       {children}
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" className={PRIMARY}>
-          Salvar
+          {submitLabel}
         </button>
         {extra}
       </div>
@@ -86,6 +88,7 @@ export function SettingsPage() {
   const [serverAddress, setServerAddress] = useState('');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [totp, setTotp] = useState<Values>({});
   const [feedback, setFeedback] = useState<Feedback | null>(null);
 
   const post = useCallback(
@@ -101,6 +104,7 @@ export function SettingsPage() {
       ]);
       setPush(config.push_server ?? {});
       setMonitor(config.monitor ?? {});
+      setTotp(config.face_id ?? {});
       setOnline(config.general?.online ?? '0');
       setLocal(config.general?.local_identification ?? '1');
       const id = Number(config.online_client?.server_id ?? 0);
@@ -165,6 +169,43 @@ export function SettingsPage() {
         },
       });
       return saved;
+    });
+  };
+
+  const testMonitor = () =>
+    run('monitor', async () => {
+      await fcgiFetch('/api/sip-call', { method: 'POST', body: '{}' });
+      return { ok: true, text: 'Evento de teste (sip_call) enviado ao Monitor.' };
+    });
+
+  const submitTotp = (event: FormEvent) => {
+    event.preventDefault();
+    run('totp', async () => {
+      const size = Number(totp.totp_window_size);
+      const windows = Number(totp.totp_window_num);
+      if (!Number.isInteger(size) || size < 1 || size > 3600) {
+        return { ok: false, text: 'A janela deve ficar entre 1 e 3600 segundos.' };
+      }
+      if (!Number.isInteger(windows) || windows < 0 || windows > 10) {
+        return { ok: false, text: 'As janelas aceitas devem ficar entre 0 e 10.' };
+      }
+      await post('/set_configuration.fcgi', {
+        face_id: {
+          totp_enabled: Number(totp.totp_enabled ?? '0'),
+          totp_window_size: size,
+          totp_window_num: windows,
+          totp_single_use: Number(totp.totp_single_use ?? '0'),
+        },
+      });
+      return saved;
+    });
+  };
+
+  const submitRex = (event: FormEvent) => {
+    event.preventDefault();
+    run('rex', async () => {
+      await fcgiFetch('/api/online/rex-log', { method: 'POST', body: '{}' });
+      return { ok: true, text: 'Log REX enviado ao servidor (new_rex_log).' };
     });
   };
 
@@ -255,6 +296,15 @@ export function SettingsPage() {
             description="A leitora envia os eventos (logs de acesso, portas, alarmes) para este endereço."
             feedback={feedbackFor('monitor')}
             onSubmit={submitMonitor}
+            extra={
+              <button
+                type="button"
+                onClick={testMonitor}
+                className="rounded-lg border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
+              >
+                Enviar evento de teste
+              </button>
+            }
           >
             <div className="grid sm:grid-cols-2 gap-4">
               <Field label="Host">{text(monitor, setMonitor, 'hostname', 'host.docker.internal')}</Field>
@@ -293,6 +343,46 @@ export function SettingsPage() {
               />
             </Field>
           </Card>
+
+          <Card
+            title="Auditoria e QR dinâmico"
+            description="Código TOTP exibido no app do usuário e validado pela leitora."
+            feedback={feedbackFor('totp')}
+            onSubmit={submitTotp}
+          >
+            <Field label="TOTP">
+              <select
+                className={INPUT}
+                value={totp.totp_enabled ?? '0'}
+                onChange={(e) => setTotp({ ...totp, totp_enabled: e.target.value })}
+              >
+                <option value="0">Desligado</option>
+                <option value="1">Ligado</option>
+              </select>
+            </Field>
+            <div className="grid sm:grid-cols-3 gap-4">
+              <Field label="Janela (s)">{text(totp, setTotp, 'totp_window_size')}</Field>
+              <Field label="Janelas aceitas">{text(totp, setTotp, 'totp_window_num')}</Field>
+              <Field label="Uso único">
+                <select
+                  className={INPUT}
+                  value={totp.totp_single_use ?? '0'}
+                  onChange={(e) => setTotp({ ...totp, totp_single_use: e.target.value })}
+                >
+                  <option value="0">Não</option>
+                  <option value="1">Sim</option>
+                </select>
+              </Field>
+            </div>
+          </Card>
+
+          <Card
+            title="Log REX"
+            description="Registra um acionamento de botoeira e envia new_rex_log ao servidor (exige o modo online ligado)."
+            feedback={feedbackFor('rex')}
+            onSubmit={submitRex}
+            submitLabel="Enviar log"
+          />
         </>
       )}
     </div>
