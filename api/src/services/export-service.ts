@@ -451,18 +451,26 @@ export class ExportService {
         throw new ValidationError("Each 'object_field' column needs a 'field'.", 'columns');
       }
     }
-    // Only the report's own object can be read (cross-object joins are not supported).
-    const fields = [
-      ...new Set(
-        columns.filter((c) => c.type === 'object_field' && c.object === object).map((c) => c.field),
-      ),
-    ];
-    const rows = await this.deps.store.load(object, this.reportWhere(object, input.where), {
-      ...(fields.length > 0 ? { fields } : {}),
-      ...(Array.isArray(input.order) ? { order: input.order as string[] } : {}),
-      ...(typeof input.limit === 'number' ? { limit: input.limit } : {}),
-      ...(typeof input.offset === 'number' ? { offset: input.offset } : {}),
-    });
+    // Columns of another object are read through the `<singular>_id` link, as in `load_objects`.
+    const wanted = new Map<string, string | { object?: string; field: string }>();
+    for (const c of columns) {
+      if (c.type === 'object_field') {
+        wanted.set(`${c.object}.${c.field}`, c.object === object ? c.field : { object: c.object, field: c.field });
+      }
+    }
+    const fields = [...wanted.values()];
+    const orderEntries = Array.isArray(input.order) ? (input.order as (string | { object?: string; field: string })[]) : undefined;
+    const groupEntries = Array.isArray(input.group) ? (input.group as (string | { object?: string; field: string })[]) : undefined;
+    const rows = (
+      await this.deps.store.loadWithJoins(object, this.reportWhere(object, input.where), {
+        ...(fields.length > 0 ? { fields } : {}),
+        ...(orderEntries !== undefined ? { order: orderEntries } : {}),
+        ...(groupEntries !== undefined ? { group: groupEntries } : {}),
+        ...(typeof input.join === 'string' ? { join: input.join } : {}),
+        ...(typeof input.limit === 'number' ? { limit: input.limit } : {}),
+        ...(typeof input.offset === 'number' ? { offset: input.offset } : {}),
+      })
+    )[object];
 
     const render = (c: Column, row: Record<string, unknown>, index: number): string => {
       let value: string;
@@ -470,10 +478,8 @@ export class ExportService {
         value = String(c.offset + c.step * index);
       } else if (c.type === 'fixed') {
         value = c.fixed;
-      } else if (c.object !== object) {
-        value = '';
       } else {
-        const raw = row[c.field];
+        const raw = row[c.object === object ? c.field : `${c.object}.${c.field}`];
         value = raw === null || raw === undefined ? '' : String(raw);
         if (/%[YmdHMS]/.test(c.format.format) && /^-?\d+$/.test(value)) {
           value = formatEpoch(Number(value), c.format.format);
@@ -495,23 +501,26 @@ export class ExportService {
   }
 
   /**
-   * The report's `where` lists the joined objects too (`{ users: {}, groups: {}
-   * }`); only the report's own object can be filtered, and arrays mean `IN`.
+   * The report's `where` lists the joined objects too (`{ users: {}, groups: {} }`): an object
+   * with no constraint is dropped, one with constraints is applied through its link. Arrays mean `IN`.
    */
   private reportWhere(object: string, where: unknown): unknown {
     if (!isPlainObject(where)) {
       return where;
     }
-    const own = where[object];
-    const scoped = isPlainObject(own)
-      ? own
-      : Object.values(where).every((v) => isPlainObject(v))
-        ? {}
-        : where;
+    const kept = Object.entries(where).filter(
+      ([key, spec]) => key === object || !isPlainObject(spec) || Object.keys(spec).length > 0,
+    );
     return Object.fromEntries(
-      Object.entries(scoped).map(([field, spec]) => [
-        field,
-        Array.isArray(spec) ? { IN: spec } : spec,
+      kept.map(([key, spec]) => [
+        key,
+        isPlainObject(spec)
+          ? Object.fromEntries(
+              Object.entries(spec).map(([field, value]) => [field, Array.isArray(value) ? { IN: value } : value]),
+            )
+          : Array.isArray(spec)
+            ? { IN: spec }
+            : spec,
       ]),
     );
   }
