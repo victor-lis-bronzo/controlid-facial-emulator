@@ -3,9 +3,11 @@
  * "Controle de Acesso": *Servidor Online - NodeJS*, *Exemplo API Monitor - NodeJS*,
  * *Exemplo API Modo Push - NodeJS*) (#179).
  *
- * The samples are re-implemented here with their routes and answers as documented (see the
- * README "References"), as real HTTP servers on 127.0.0.1. The emulator talks to them over real
- * HTTP — no injected HTTP clients — so what is asserted is what a real integrator server receives.
+ * These are contract tests against recording fakes of the sample servers: each fake exposes the
+ * routes and answers the samples document (see the README "References"), as a real HTTP server on
+ * 127.0.0.1. The emulator talks to them over real HTTP — no injected HTTP clients — so what is
+ * asserted is what an integrator server built on those samples receives. The fakes are not the
+ * official code: they only follow its documented behaviour.
  */
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -48,6 +50,9 @@ class SampleServer {
           body: Buffer.concat(chunks).toString('utf8'),
         };
         this.received.push(request);
+        for (const waiter of [...this.waiters]) {
+          waiter();
+        }
         const { status = 200, type = 'application/json', body } = this.answer(request);
         res.statusCode = status;
         if (body === undefined) {
@@ -69,6 +74,31 @@ class SampleServer {
 
   paths(): string[] {
     return this.received.map((r) => r.url.split('?')[0] ?? '');
+  }
+
+  private readonly waiters = new Set<() => void>();
+
+  /** Resolves once a received request matches (immediately if one already did). */
+  waitFor(predicate: (request: Received) => boolean, timeoutMs = 5000): Promise<Received> {
+    return new Promise<Received>((resolve, reject) => {
+      const check = (): boolean => {
+        const found = this.received.find(predicate);
+        if (found === undefined) {
+          return false;
+        }
+        this.waiters.delete(check);
+        clearTimeout(timer);
+        resolve(found);
+        return true;
+      };
+      const timer = setTimeout(() => {
+        this.waiters.delete(check);
+        reject(new Error('Timed out waiting for the sample server to receive the request.'));
+      }, timeoutMs);
+      if (!check()) {
+        this.waiters.add(check);
+      }
+    });
   }
 }
 
@@ -121,22 +151,27 @@ describe('Exemplo API Monitor - NodeJS', () => {
     expect(res.status).toBe(200);
   };
 
-  it('receives dao, secbox and access_photo at /api/notifications/<endpoint> as JSON', async () => {
+  it('receives dao and secbox at /api/notifications/<endpoint> as JSON', async () => {
     const s = await sample();
     await configure(s);
-    await post('/set_configuration.fcgi', { monitor: { enable_photo_upload: '1' } });
 
     await post('/create_objects.fcgi', { object: 'cards', values: [{ value: '1', user_id: '1' }] });
     await post('/execute_actions.fcgi', { actions: [{ action: 'sec_box', parameters: 'id=65793, reason=1' }] });
     await container.notifier.flush();
 
     const paths = s.paths();
+    expect(paths).toContain('/api/notifications/dao');
     expect(paths).toContain('/api/notifications/secbox');
     for (const r of s.received) {
       expect(r.method).toBe('POST');
       expect(r.contentType).toContain('application/json');
       expect(() => JSON.parse(r.body)).not.toThrow();
     }
+    const dao = JSON.parse(s.received.find((r) => r.url.endsWith('/dao'))?.body ?? '{}');
+    expect(dao).toMatchObject({
+      object_changes: [{ object: 'cards', type: 'inserted', values: { value: '1', user_id: '1' } }],
+      device_id: 478435,
+    });
     const secbox = JSON.parse(s.received.find((r) => r.url.endsWith('/secbox'))?.body ?? '{}');
     expect(secbox).toMatchObject({ secbox: { id: 65793, open: true }, event: { type: 1, name: 'OPEN' } });
   });
@@ -144,17 +179,12 @@ describe('Exemplo API Monitor - NodeJS', () => {
   it('sends the device_is_alive heartbeat the sample answers', async () => {
     const s = await sample();
     await configure(s);
-    // The heartbeat timer is armed asynchronously after the configuration change.
-    for (let i = 0; i < 200 && heartbeatTimers.pending().length === 0; i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
+    // Re-arm explicitly: once it resolves the timer is armed, no polling needed.
+    await container.heartbeat.reconfigure();
     expect(heartbeatTimers.pending().length).toBeGreaterThan(0);
     await heartbeatTimers.fireAll();
     // The heartbeat is sent asynchronously: wait for it to reach the sample server.
-    for (let i = 0; i < 300 && !s.paths().includes('/api/notifications/device_is_alive'); i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-    await container.notifier.flush();
+    await s.waitFor((r) => r.url.endsWith('/api/notifications/device_is_alive'));
     expect(s.paths()).toContain('/api/notifications/device_is_alive');
     const alive = JSON.parse(s.received.find((r) => r.url.endsWith('/device_is_alive'))?.body ?? '{}');
     expect(alive).toEqual({ access_logs: expect.any(Number), device_id: 478435, time: expect.any(Number) });
@@ -241,11 +271,19 @@ describe('Servidor Online - NodeJS', () => {
     expect(s.received.some((r) => r.method === 'GET' && r.url.startsWith('/api/user_get_image.fcgi?user_id=5'))).toBe(true);
   });
 
-  it('answers 200 to enrolment results the sample ignores: face_template_create and new_user_enrolled', async () => {
+  it('sends an enrolled face template to /api/face_template_create.fcgi (a route the sample ignores)', async () => {
     const s = await sample();
     await goOnline(s, 1);
     await container.online.faceTemplateCreated(1, 'dGVtcGxhdGU=');
-    expect(s.paths()).toContain('/api/face_template_create.fcgi');
+    const request = s.received.find((r) => r.url.startsWith('/api/face_template_create.fcgi'));
+    expect(request?.method).toBe('POST');
+    expect(request?.contentType).toContain('application/json');
+    expect(JSON.parse(request?.body ?? '{}')).toEqual({
+      user_id: '1',
+      registration: '',
+      device_id: '478435',
+      face_template: 'dGVtcGxhdGU=',
+    });
   });
 });
 

@@ -30,6 +30,15 @@ describe('dynamic QR (TOTP)', () => {
     expect(resolveTotpCard(content, [{ ...card, secret: '' }], NOW, SETTINGS)).toBeNull();
   });
 
+  it('ignores a card whose stored value is not a number instead of throwing', () => {
+    const content = qrContent(card.secret, 123456789n, NOW, SETTINGS);
+    for (const value of ['abc', '', '12.5', '-3', '0x10']) {
+      expect(resolveTotpCard(content, [{ ...card, value }], NOW, SETTINGS)).toBeNull();
+    }
+    // A good card after a malformed one is still found.
+    expect(resolveTotpCard(content, [{ ...card, value: 'abc' }, card], NOW, SETTINGS)).toBe(card);
+  });
+
   it('identifies the user behind a dynamic QR', () => {
     const data: CredentialData = {
       users: [{ id: 5 }],

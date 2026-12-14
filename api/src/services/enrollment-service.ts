@@ -99,7 +99,7 @@ export interface EnrollmentDeps {
   /** Online mode: the photo of an asynchronous face enrollment (`face_create.fcgi`). */
   onFaceImage?: (userId: number, imageBase64: string) => void;
   config: Pick<ConfigService, 'get'>;
-  face: Pick<FaceService, 'analyze' | 'storePhoto'>;
+  face: Pick<FaceService, 'analyze' | 'storePhoto' | 'isFull'>;
   users: Pick<UserRepository, 'existingIds'>;
   store: Pick<ObjectStore, 'load' | 'create' | 'modify'>;
   deviceId: number;
@@ -357,6 +357,10 @@ export class EnrollmentService {
         };
       }
       return { error: 'UNKNOWN', extra: {} };
+    }
+    if (pending.save && pending.userId !== undefined && this.deps.face.isFull(pending.userId)) {
+      // The licence limit applies to a remote enrolment as it does to user_set_image.
+      return { error: 'TEMPLATE_LIMIT_REACHED', extra: {} };
     }
     if (pending.save && pending.userId !== undefined && analysis.mime !== undefined) {
       await this.deps.face.storePhoto(pending.userId, capture.image, analysis.mime);

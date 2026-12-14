@@ -380,6 +380,7 @@ export function buildContainer(
     deviceModel: resolved.deviceModel,
     firmwareLine: resolved.firmwareLine,
     sipEnabled: () => capacity.sipEnabled(),
+    now: clock.now,
   });
   const network = new NetworkService({
     state: deviceState,

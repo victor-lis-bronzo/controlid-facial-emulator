@@ -75,6 +75,29 @@ describe('face capacity tiers', () => {
     ).toBe(400);
   });
 
+  it('a factory reset returns to the Lite mode unless keep_all_config; the licences survive', async () => {
+    const h = await boot(MAX_V7);
+    expect((await h.post('/upgrade_fifty_thousand_face_templates.fcgi', { password: 'x' })).status).toBe(200);
+    await relogin(h);
+    expect((await bio(h)).max_num_records).toBe(50000);
+
+    // keep_all_config keeps the mode.
+    await h.post('/reset_to_factory_default.fcgi', { keep_all_config: true });
+    await relogin(h);
+    expect((await bio(h)).max_num_records).toBe(50000);
+
+    // A full reset returns to Lite...
+    await h.post('/reset_to_factory_default.fcgi', {});
+    await relogin(h);
+    expect((await bio(h)).max_num_records).toBe(10000);
+    // ...but the licence is kept: the tier can be switched back without a new password.
+    expect(
+      (await h.post('/set_pro_operation_mode_and_reboot.fcgi', { pro_operation_mode: '50k' })).status,
+    ).toBe(200);
+    await relogin(h);
+    expect((await bio(h)).max_num_records).toBe(50000);
+  });
+
   it('refuses a new face past the limit but still replaces an existing one', async () => {
     const h = await boot(IDFACE);
     h.app.container.capacity.maxFaces = (): number => 1;

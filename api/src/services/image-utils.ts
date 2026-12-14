@@ -21,7 +21,6 @@ function isSof(marker: number): boolean {
   return marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
 }
 
-/** Format and size of a JPEG / PNG, or `null` when the bytes are neither (or truncated). */
 /**
  * Whether the image has a single colour channel (PNG colour type 0/4, JPEG with one component).
  * Anything unreadable is not grayscale.
@@ -48,6 +47,7 @@ export function isGrayscale(bytes: Buffer): boolean {
   return false;
 }
 
+/** Format and size of a JPEG / PNG, or `null` when the bytes are neither (or truncated). */
 export function readImageInfo(bytes: Buffer): ImageInfo | null {
   if (bytes.length >= 24 && bytes.subarray(0, 8).equals(PNG_SIGNATURE)) {
     if (bytes.toString('ascii', 12, 16) !== 'IHDR') {

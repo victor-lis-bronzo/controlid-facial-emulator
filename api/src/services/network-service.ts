@@ -179,14 +179,20 @@ export class NetworkService {
       throw new ValidationError("Field 'ip' must be an IPv4 address.", 'ip');
     }
     const wired = String(this.stored().ip ?? this.deps.defaults.ip);
-    return { conflict: input.interface !== '1' && input.ip === wired };
+    return { conflict: String(input.interface) !== '1' && input.ip === wired };
   }
 
   // --- Wi-Fi (V8) -----------------------------------------------------------------
 
   setWifiSource(input: Record<string, unknown>): void {
     this.requireWifi();
-    const source = (WIFI_SOURCES as readonly unknown[]).includes(input.source) ? (input.source as WifiSource) : 'disabled';
+    if (typeof input.source !== 'string' || !(WIFI_SOURCES as readonly string[]).includes(input.source)) {
+      throw new ValidationError(`Field 'source' must be one of ${WIFI_SOURCES.join(', ')}.`, 'source');
+    }
+    const source = input.source as WifiSource;
+    if (source === this.wifi().source) {
+      return; // Same source: the current connection stays.
+    }
     this.deps.state.set(WIFI_KEY, JSON.stringify({ ...EMPTY_WIFI, source }));
   }
 

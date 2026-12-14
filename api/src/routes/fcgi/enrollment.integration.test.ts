@@ -170,6 +170,52 @@ describe('face', () => {
     expect(await h.pushesTo('user_image')).toHaveLength(0);
   });
 
+  it('sync + save past the licence limit fails with TEMPLATE_LIMIT_REACHED and stores nothing', async () => {
+    h.app.container.capacity.maxFaces = (): number => 1;
+    const a = await h.createUser('A');
+    const b = await h.createUser('B');
+    await h.call('POST', `/user_set_image.fcgi?user_id=${a}&timestamp=1`, undefined, {
+      contentType: 'application/octet-stream',
+      raw: photo(1),
+    });
+    const request = await startSync({ type: 'face', user_id: b, save: true });
+    await complete({ image_base64: photo(2).toString('base64') });
+    expect((await request.result).body).toEqual({
+      success: false,
+      user_id: b,
+      device_id: DEVICE_ID,
+      error: 'TEMPLATE_LIMIT_REACHED',
+    });
+    expect(await state()).toMatchObject({ last_enroll: false, last_enroll_error: 'TEMPLATE_LIMIT_REACHED' });
+    expect((await h.get('/user_list_images.fcgi')).body).toEqual({ user_ids: [a] });
+  });
+
+  it('async + save past the licence limit records TEMPLATE_LIMIT_REACHED and stores nothing', async () => {
+    h.app.container.capacity.maxFaces = (): number => 1;
+    const a = await h.createUser('A');
+    const b = await h.createUser('B');
+    await h.call('POST', `/user_set_image.fcgi?user_id=${a}&timestamp=1`, undefined, {
+      contentType: 'application/octet-stream',
+      raw: photo(1),
+    });
+    await h.post('/remote_enroll.fcgi', { type: 'face', user_id: b, save: true });
+    await complete({ image_base64: photo(2).toString('base64') });
+    expect(await state()).toMatchObject({ last_enroll: false, last_enroll_error: 'TEMPLATE_LIMIT_REACHED' });
+    expect((await h.get('/user_list_images.fcgi')).body).toEqual({ user_ids: [a] });
+  });
+
+  it('replacing the face of a user that already has one is allowed at the limit', async () => {
+    h.app.container.capacity.maxFaces = (): number => 1;
+    const a = await h.createUser('A');
+    await h.call('POST', `/user_set_image.fcgi?user_id=${a}&timestamp=1`, undefined, {
+      contentType: 'application/octet-stream',
+      raw: photo(1),
+    });
+    const request = await startSync({ type: 'face', user_id: a, save: true });
+    await complete({ image_base64: photo(3).toString('base64') });
+    expect((await request.result).body).toMatchObject({ success: true, user_id: a });
+  });
+
   it('a face that belongs to another user fails with FACE_EXISTS and the match info', async () => {
     const a = await h.createUser('A');
     const b = await h.createUser('B');
