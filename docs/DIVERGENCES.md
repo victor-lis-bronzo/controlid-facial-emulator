@@ -165,7 +165,7 @@ is called out here so you can distinguish emulated behavior from the reference:
   line ends; `export_objects.fcgi` writes the custom-tables metadata block, then for each
   table a line with its name, the header, the rows and an empty line; AFD files (Portaria
   595 by default, 671 with `mode=671`) are simplified (header, granted-access punches
-  with NSR = access-log id, trailer; employer fields zeroed) with CRLF line ends;
+  with NSR = access-log id, trailer; employer fields zeroed: the docs list no employer data, parameter or setting for the AFD, checked 2026-12-14) with CRLF line ends;
   `export_audit_logs.fcgi` writes `YYYY-MM-DD HH:MM:SS [category] message` lines in
   English, and treats omitted category flags as "all"; the push-delivery variant of the
   exports is not implemented (not in the referenced documentation). `report_generate.fcgi`
@@ -345,12 +345,14 @@ is called out here so you can distinguish emulated behavior from the reference:
 - **Monitor and Push gaps.**
   - Standalone mode sends `device_is_alive` every `monitor.alive_interval` ms (default 30000, applied
     at once when changed) while a Monitor target is set and `general.online` is off.
-  - Sessions use the host clock: `set_system_time` does not expire them.
+  - Sessions use the host clock: `set_system_time` does not expire them (the docs say nothing about sessions
+    when the time changes, checked 2026-12-14).
   - `set_configuration` always answers `{}` (the docs say an object with the modified parameters
     without showing one). With `monitor.infer=1` the Monitor hostname follows the address of the last
     (non-loopback) caller of a `.fcgi` endpoint. The `/template`, `/fingerprint`, `/tag` and `/catra_event`
     notifications are never emitted. The Monitor always uses `http://`; there is no
-    https support.
+    https support (the Monitor and Push pages only show `hostname:port/endpoint` and `http://` examples and
+    mention no TLS or certificate setting, checked 2026-12-14).
   - A single Push command reports `response` as a JSON string, like the `transactions` branch and
     the docs' field table (the docs' example shows an object, but consumers parse the string).
   - Errors for an unknown endpoint never echo the query string, so the session token is not leaked
