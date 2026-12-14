@@ -596,11 +596,22 @@ describe('face templates', () => {
     expect((await h.get('/face_template_count_distinct.fcgi')).body.count).toBe(0);
   });
 
-  it('is_identifying reports the injected state', async () => {
-    expect((await h.get('/is_identifying.fcgi')).body).toEqual({ is_identifying: false });
-    await h.panel('POST', '/api/face/identifying', { active: true });
-    expect((await h.get('/is_identifying.fcgi')).body).toEqual({ is_identifying: true });
+  it('is_identifying exists on firmware V6 only', async () => {
+    expect((await h.get('/is_identifying.fcgi')).status).toBe(404);
+    const v6 = await new DeviceHarness({
+      deviceModel: 'idface',
+      firmwareVersion: '6.24.0',
+      firmwareLine: 'V6',
+    }).boot();
+    try {
+      expect((await v6.get('/is_identifying.fcgi')).body).toEqual({ is_identifying: false });
+      await v6.panel('POST', '/api/face/identifying', { active: true });
+      expect((await v6.get('/is_identifying.fcgi')).body).toEqual({ is_identifying: true });
+    } finally {
+      await v6.close();
+    }
   });
+
 });
 
 describe('fingerprint template operations (mocked)', () => {

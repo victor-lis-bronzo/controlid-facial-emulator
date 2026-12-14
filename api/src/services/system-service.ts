@@ -14,6 +14,7 @@ import { ValidationError } from '../repositories/errors.js';
 import type { ObjectStore } from '../repositories/object-store.js';
 import type { PhotoStorage } from '../repositories/photo-storage.js';
 import type { DeviceModel } from '../shared/index.js';
+import type { FirmwareLine } from '../shared/firmware-line.js';
 import type { AuditService } from './audit-service.js';
 import type { ConfigService } from './config-service.js';
 import type { CredentialService } from './credential-service.js';
@@ -40,6 +41,7 @@ export interface SystemInfoSource {
   deviceModel: DeviceModel;
   deviceSerial: string;
   firmwareVersion: string;
+  firmwareLine: FirmwareLine;
   webServerPort: number;
 }
 
@@ -54,6 +56,10 @@ export interface SystemServiceDeps {
   objectStore: ObjectStore;
   photos: PhotoStorage;
   info: SystemInfoSource;
+  /** Face capacity tiers (`biometrics`); absent = the model's fixed Lite figures. */
+  capacity?: { maxFaces(): number; maxPossibleFaces(): number };
+  /** Saved network settings (`set_system_network`) shown in `network`. */
+  network?: { overrides(): Record<string, unknown> };
   /** The mocked hardware: a reboot drops its relay timers, a factory reset clears it. */
   hardware?: { onReboot(): void; reset(): void };
   /** Other mocked parts of the device (camera, enrollment, operation mode) that a reboot / reset touches. */
@@ -166,7 +172,10 @@ export class SystemService {
         ram: { free: 268_435_456, total: 536_870_912 },
       },
       license: { users: model.users, device: 1, type: 0 },
-      biometrics: { max_num_records: model.faces, max_possible_num_records: model.faces },
+      biometrics: {
+        max_num_records: this.deps.capacity?.maxFaces() ?? model.faces,
+        max_possible_num_records: this.deps.capacity?.maxPossibleFaces() ?? model.faces,
+      },
       network: {
         mac: `00:14:2D:${idHex.slice(0, 2)}:${idHex.slice(2, 4)}:${idHex.slice(4, 6)}`.toUpperCase(),
         ip: DEVICE_ADDRESS.ip,
@@ -182,6 +191,19 @@ export class SystemService {
         device_hostname: 'controlid',
         self_signed_certificate: true,
         auth802_1x: auth,
+        // V6 only.
+        ...(info.firmwareLine === 'V6' ? { auto_dns_enabled: true } : {}),
+        // V8 only (Wi-Fi).
+        ...(info.firmwareLine === 'V8' ?
+          {
+            ip_wifi: '',
+            netmask_wifi: '',
+            gateway_wifi: '',
+            dhcp_enabled_wifi: true,
+            auth802_1x_wifi: auth,
+          }
+        : {}),
+        ...(this.deps.network?.overrides() ?? {}),
       },
       serial: info.deviceSerial,
       version: info.firmwareVersion,
@@ -230,7 +252,7 @@ export class SystemService {
    */
   async factoryReset(options: FactoryResetOptions): Promise<void> {
     const keepAllConfig = optionalBool(options, 'keep_all_config');
-    optionalBool(options, 'keep_network_info');
+    const keepNetwork = optionalBool(options, 'keep_network_info');
     optionalBool(options, 'keep_osdp_info');
     const { db, objectStore, photos, config, state, credentials } = this.deps;
 
@@ -256,6 +278,10 @@ export class SystemService {
         await config.writeInternal({ general: { oem_approved_fw: approved } });
       }
       state.deleteMany([IDCLOUD_CODE_KEY, NTP_SERVERS_KEY, RECOVERY_PASSWORD_KEY, MASTER_PASSWORD_KEY]);
+      if (!keepNetwork) {
+        // The saved network and Wi-Fi settings (`set_system_network`, `set_wifi_settings`).
+        state.deleteMany(['network', 'wifi']);
+      }
       credentials.resetToFactory();
       this.deps.clock.reset();
     }

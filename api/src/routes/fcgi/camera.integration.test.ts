@@ -8,10 +8,13 @@ import { login } from '../test-helpers.js';
 import { BLANK_JPEG, readImageInfo, syntheticPng } from '../../services/image-utils.js';
 import { CALIBRATED_OFFSET, CALIBRATION_DURATION_MS } from '../../services/camera-service.js';
 
+/** Camera calibration exists on firmware V6 (iDFace) only. */
+const V6 = { deviceModel: 'idface', firmwareVersion: '6.24.0', firmwareLine: 'V6' } as const;
+
 let h: DeviceHarness;
 
 beforeEach(async () => {
-  h = await new DeviceHarness().boot();
+  h = await new DeviceHarness(V6).boot();
 });
 afterEach(async () => {
   await h.close();

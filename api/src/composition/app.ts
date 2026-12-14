@@ -40,6 +40,7 @@ import { registerSystemRoutes } from '../routes/fcgi/system-routes.js';
 import { registerSchemaRoutes } from '../routes/fcgi/schema-routes.js';
 import { registerHardwareRoutes } from '../routes/fcgi/hardware-routes.js';
 import { registerFaceRoutes } from '../routes/fcgi/face-routes.js';
+import { registerExtrasRoutes } from '../routes/fcgi/extras-routes.js';
 import { registerDeviceRoutes } from '../routes/fcgi/device-routes.js';
 import { registerDeviceControlRoutes } from '../routes/control-panel/device-control-routes.js';
 import { registerHardwareControlRoutes } from '../routes/control-panel/hardware-control-routes.js';
@@ -306,6 +307,27 @@ export async function buildApp(
     },
   );
 
+  // --- monitor.infer: follow the last server that contacted the device. ---
+  // With `monitor.infer` = 1 the Monitor hostname becomes the address of whoever called a
+  // `.fcgi` endpoint last (docs: "Introdução ao Monitor"). Loopback callers are ignored.
+  app.addHook('onRequest', async (request) => {
+    if (!pathOf(request).endsWith('.fcgi')) {
+      return;
+    }
+    const address = request.ip.replace(/^::ffff:/, '');
+    if (address === '' || address === '127.0.0.1' || address === '::1') {
+      return;
+    }
+    try {
+      const monitor = await container.config.get('monitor', ['infer', 'hostname']);
+      if (Number(monitor.infer) === 1 && monitor.hostname !== address) {
+        await container.config.writeInternal({ monitor: { hostname: address } });
+      }
+    } catch {
+      // Inference is best effort and must never break the request.
+    }
+  });
+
   // --- Inbound interception tap (Req 8.1). ---
   // onResponse fires for every request including 4xx/5xx, so the raw body is
   // recorded even on validation failure. The raw string was stashed by the
@@ -350,6 +372,7 @@ export async function buildApp(
   registerHardwareRoutes(app, container, requireSession);
   registerFaceRoutes(app, container, requireSession);
   registerDeviceRoutes(app, container, requireSession);
+  registerExtrasRoutes(app, container, requireSession);
   registerControlPanelRoutes(app, container);
   registerHardwareControlRoutes(app, container);
   registerDeviceControlRoutes(app, container);

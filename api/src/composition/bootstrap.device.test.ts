@@ -13,7 +13,7 @@ describe('EMULATOR_DEVICE_MODEL / serial / firmware', () => {
   it('defaults to idface with a model-derived serial and firmware', () => {
     const resolved = resolveConfig({ EMULATOR_DEVICE_ID: '478435' });
     expect(resolved.deviceModel).toBe('idface');
-    expect(resolved.deviceSerial).toBe('IDFC0000478435');
+    expect(resolved.deviceSerial).toBe('0M010000478435');
     expect(resolved.firmwareVersion).toBe('6.24.0');
   });
 

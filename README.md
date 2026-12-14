@@ -84,12 +84,16 @@ documented default, so the container runs with zero configuration.
 | `EMULATOR_PASSWORD`  | Admin password for `/login.fcgi`               | string, ≤ 64 characters             | `admin`                                          |
 | `EMULATOR_DEVICE_MODEL` | Emulated model; selects the configuration catalog, license limits and `device_two_names` | `idface` \| `idface-max` (case and `_`/`-` tolerant) | `idface` (an invalid value aborts startup) |
 | `EMULATOR_PUSH_STRICT_PERIOD` | Push mode: always wait `push_request_period` between polls, also right after a command ran (to reproduce the latency of a real reader) | `1` \| `true` \| `yes` | off (polls again at once after a command) |
-| `EMULATOR_DEVICE_SERIAL` | Serial reported by `system_information.fcgi` and used in the AFD file name | string                | `IDFC`/`IDFM` + the device id padded to 10 digits |
-| `EMULATOR_FIRMWARE_VERSION` | Firmware version reported by `system_information.fcgi` and used by the OEM firmware rules | `major.minor.patch` | `6.24.0` (idface) / `7.14.0` (idface-max) |
+| `EMULATOR_DEVICE_SERIAL` | Serial reported by `system_information.fcgi` and used in the AFD file name | string                | the docs' prefix for the model/firmware line (`0M01` iDFace V6, `0X01` Max V7, `0M05`/`0X05` V8) + the device id padded to 10 digits |
+| `EMULATOR_FIRMWARE_VERSION` | Firmware version reported by `system_information.fcgi` and used by the OEM firmware rules. **Its major number selects the firmware line** (6 = V6, 7 = V7, 8 = V8), which gates endpoints and fields: camera calibration and `is_identifying` (V6 only, `404` elsewhere), `new_user_enrolled` (not V6), `match_similarity` (not V6), `ihm_enterprise_mode` (rejected on V7), kiosk module `guiFaceID` (V7) / `guiFaceIDMax` (V8), Wi-Fi fields (V8) | `major.minor.patch` | `6.24.0` (idface) / `7.14.0` (idface-max) |
 
-Only the **iDFace** and **iDFace Max** models are emulated; configuration parameters and
-endpoints that exist only for other products (catra, OSDP readers, SecBox / dual-sided
-devices, UHF, opening times) are out of scope and not implemented.
+**Scope: facial readers only.** The emulator covers the Control iD facial line — **iDFace**
+(firmware V6/V8) and **iDFace Max** (V7/V8), including the Lite/Pro face-capacity tiers.
+What the device *decides* (granting or denying access, real face matching, relay hardware)
+is mocked; the HTTP contract — paths, fields, responses and the Monitor / Push / Online
+payloads sent to the external system — is reproduced. Anything that exists only on other
+products (turnstiles / `catra`, UHF, OSDP, fingerprint readers, iDBlock/iDFlex/iDAccess) is
+permanently out of scope and not implemented (see [ADR 0003](docs/adr/0003-facial-readers-only-scope.md)).
 
 > **Security note.** The default `admin`/`admin` credentials mirror the device defaults for
 > fidelity. This is a development tool — do not expose it to untrusted networks.
@@ -238,6 +242,8 @@ and the access log.
 curl -X POST localhost:8080/api/online/identify -H 'content-type: application/json' -d '{"type":"card","card_value":123456}'
 curl -X POST localhost:8080/api/online/identify -H 'content-type: application/json' -d '{"type":"user","user_id":1}'
 curl -X POST localhost:8080/api/online/user-enrolled -H 'content-type: application/json' -d '{"user_id":1}'
+# the exit (REX) button: sends new_rex_log.fcgi
+curl -X POST localhost:8080/api/online/rex-log -H 'content-type: application/json' -d '{"user_id":1,"portal_id":1}'
 ```
 
 `type` is `user` (Pro only), `card`, `qrcode`, `pin`, `user_password` or `face`. In Pro mode every
@@ -383,7 +389,55 @@ directory. The data directory is resolved as follows:
 
 ---
 
+## Device extras (mocked)
+
+All state is in memory (files are never decoded or played; a factory reset forgets them).
+
+- **SIP intercom** (`make_sip_call`, `make_sip_conference`, `finalize_sip_call`, `get_sip_status`, the
+  `*_pjsip_audio_message` chunked upload and the `*_phone_icon` endpoints). Available on the iDFace Max and,
+  on the iDFace, only with a Pro licence (otherwise `400`). A call only starts when `pjsip.enabled=1`; it emits the
+  `sip_call` Monitor notification. `get_sip_status.status` is `-1` (disabled) or `200` (connected); the docs give
+  no example, `in_call` follows the call.
+- **Spoken access messages** (`set_audio_access_message`, `get_audio_access_message`, `has_audio_access_messages`).
+- **Kiosk icons** (`get_kiosk_icons_list`, `get_kiosk_icon`, `set_kiosk_icon`, `delete_kiosk_icon`): iDFace Max or
+  any V8; at most 4 files (`.png`, `.jpg`, `.jpeg`, `.svg`).
+- **Streaming** (`get/set/remove_streaming_logo`, PNG only; `send_video`, `set_custom_video`, `remove_custom_video`
+  on V7/V8; 2 MB per chunk, 5 MB audio, 20 MB video). The docs show no error bodies: errors are the usual
+  `error-description` JSON (`400` invalid, `404` nothing set).
+- **Network** (`set_system_network`, `check_ip_conflict`; `snmp_agent.snmp_enabled`). Values are saved and shown in
+  `system_information.network`, never applied to the host. On V8 `set_system_network` answers `{"result": 5}` on success
+  (`0` invalid IP, `1` netmask, `2` gateway, `3` port, `4` failure); earlier lines answer nothing and reject with `400`.
+- **Wi-Fi** (V8 only, `404` elsewhere): `set_wifi_source`, `wifi_scan`, `set_wifi_settings`, `get_wifi_data`,
+  `forget_wifi_connected_network`. The scan finds two mock networks, `Corporativa` (psk `senha123`) and the open
+  `Visitantes`; `set_wifi_settings` answers `{"result": 0|1|2|4}`.
+
+## Face capacity tiers (licences)
+
+`system_information.fcgi` reports `biometrics.max_num_records` for the active tier and
+`max_possible_num_records` for the best upgrade the model/firmware offers. iDFace starts on
+**Lite (3,000 faces, no SIP)**; Pro tiers are 10k, 15k and 30k (15k/30k need the 10k licence).
+iDFace Max starts on **Lite (10,000 faces, SIP included)**; Pro tiers are 20k (V7 only), 50k and
+100k (V7/V8; the enrolment photo is not kept). Endpoints: `upgrade_{ten,fifteen,thirty,twenty,fifty,hundred}_thousand_face_templates.fcgi`
+(`{"password": "..."}`, any non-empty password is accepted) and `set_pro_operation_mode_and_reboot.fcgi`
+(`{"pro_operation_mode": "15k"}`, only licensed tiers). Every change wipes the data and reboots
+(sessions end), as on the device. A new face past the limit is rejected (`user_set_image` error
+code 1, `face_template_enroll` error); replacing an existing face never is.
+
+## Conformance tests
+
+`api/src/conformance/official-samples.test.ts` runs the emulator over **real HTTP** against faithful
+re-implementations of the official Control iD sample servers (*Servidor Online*, *Exemplo API Monitor*,
+*Exemplo API Modo Push*; routes, content types and answers as documented) and asserts what an integrator
+server really receives (paths, content types, fields, `uuid` pairing of `/push` and `/result`, `transactions`
+batches). They run with `npm test`.
+
 ## Documented divergences
+
+- **Face-recognition tuning keys live in `face_id`.** The docs name `match_score_threshold` (default `700`),
+  `match_similarity_threshold` (default `3.5`) and `face_enroll_mode` (`1` = strict: grayscale images are rejected with
+  error 11, unless `import=1`) but not their module; the emulator keeps them in `face_id`. The multiple-faces check (error 12)
+  and every other quality error can only be provoked through the control panel (`/api/face/*`), there is no real image
+  analysis. `custom_thresholds.threshold` (the access-log `confidence` scale, 0..1800) is compared with `1.8 x match_score`.
 
 The emulator intentionally simplifies some hardware behavior. Wherever it diverges from the
 [official documentation](https://www.controlid.com.br/docs/access-api-pt/), the difference
@@ -439,7 +493,7 @@ is called out here so you can distinguish emulated behavior from the reference:
   image) and `users.last_access` (set on a granted simulated access) are maintained.
 - **Required fields are not enforced.** The docs mark most fields "(obrigatório)"; the
   emulator enforces them only where the column is `NOT NULL` in its schema (and the
-  documented uniqueness: `cards`/`qrcodes`/`uhf_tags`/`pins` `value`, `pins.user_id`).
+  documented uniqueness: `cards`/`qrcodes`/`pins` `value`, `pins.user_id`).
   Relationships between objects (`portals.area_*_id`, `cards.user_id`, ...) are not checked
   for existence, except for the tables shared with the control panel (`user_groups`,
   `portal_access_rules`, `group_access_rules`, `access_rule_time_zones`).
@@ -460,7 +514,7 @@ is called out here so you can distinguish emulated behavior from the reference:
   ignored and all constraints are ANDed. `limit`/`offset` and the `IN` list cap (999) follow
   the docs.
 - **Legacy databases and uniqueness.** When a persisted database from an older release
-  already holds duplicate `cards`/`qrcodes`/`uhf_tags` values or duplicate `pins`
+  already holds duplicate `cards`/`qrcodes` values or duplicate `pins`
   values/`user_id`s, the documented unique index cannot be created; the emulator boots
   anyway, silently skips that index and keeps the duplicates (new databases are enforced).
 - **`users.image_path` is not on the wire.** The stored image path is internal; it is no
@@ -581,7 +635,9 @@ is called out here so you can distinguish emulated behavior from the reference:
     and the reported door state changes (open, and the auto-close), not awaited by the
     request; nothing is logged without a target. `access_event_id` is included only with
     `monitor.inform_access_event_id=1` for a door change tied to an access event; the iDAccess
-    `event` object is never included, and the `secbox` notification is not sent (Monitor phase).
+    `event` object is never included. The iDFace relay (SecBox) sends the documented `secbox`
+    notification on open and close (`event.type` 1 OPEN / 2 CLOSE; `access_event_id` with
+    `inform_access_event_id=1`); `door` covers the numbered doors.
   - **GPIO / IO.** The pin map is a mock: 0 tamper, 1 SIP button (iDFace) or expansion input 1
     (Max; 2-3 for the other expansions, enabled by `gpio_extN_mode`), 4-7 relays 1-4, 8
     speaker. `pin` names, `pullup`, `activation_mode` (1) and `debounce_ms` (50) are fixed;
@@ -663,16 +719,24 @@ is called out here so you can distinguish emulated behavior from the reference:
     shape real integrations validate). The mode names (`DEFAULT` = 0, `CONTINGENCY` = 1) are mock.
     `access_event_id` creates an `access_events` row on demand. `monitor.request_timeout` is
     now honored (it was a fixed 10 s). `sip_call` and `usb_drive` have no hardware trigger
-    and are fired from the control panel; no UHF, SecBox or turnstile notification exists
-    on these devices.
+    and are fired from the control panel; no UHF or turnstile notification exists on these devices.
 
 - **Online mode (Phase 5).**
   - `/api/online/identify` in Pro mode takes the identified `user_id` from the caller;
     `/api/simulate/identify` looks the credential up first.
   - `identifier_id` defaults to `win0` for every credential (override with `identifier`);
     `component_id` is `1`; the face template is the same hash-derived mock as elsewhere.
-  - No `new_biometric_image` / `new_biometric_template` (no fingerprint reader), `new_uhf_tag`,
-    `new_rex_log` or `face_create`, and the server's `session_is_valid.fcgi` is never called.
+  - No `new_biometric_image` / `new_biometric_template` (no fingerprint reader) or `new_uhf_tag`,
+    and the server's `session_is_valid.fcgi` is never called. `face_create.fcgi` is sent after an
+    asynchronous `remote_enroll` of a face when `enroller.return_face_template` is 0 (otherwise
+    `face_template_create.fcgi`); `new_rex_log.fcgi` is fired from `/api/online/rex-log`.
+  - A server answer with `event` 4 (identification pending, sample-server extension `next_event`)
+    is reported as applied with its `next_event`; nothing is logged or opened until the next credential.
+  - Dynamic QR Code (TOTP): with `face_id.totp_enabled=1` a QR whose 64 bits are a 24-bit one-time
+    code over a 40-bit `cards.value` is accepted for a card with a `secret` (`totp_window_size`,
+    `totp_window_num`, `totp_tz_offset`). The docs give neither the secret encoding nor the code
+    truncation: the emulator uses the secret's UTF-8 bytes, HMAC-SHA1 and the low 24 bits of the
+    RFC 4226 truncation; `totp_single_use` is accepted but not enforced.
   - `duress` in the result is not acted on, and a fetched `user_image` is not stored.
   - In contingency nothing is sent; `/api/simulate/identify` then decides locally
     (`/api/online/identify` only reports the mode). `server_default_response_time` is ignored. The heartbeat follows
@@ -713,9 +777,9 @@ is called out here so you can distinguish emulated behavior from the reference:
     at once when changed) while a Monitor target is set and `general.online` is off.
   - Sessions use the host clock: `set_system_time` does not expire them.
   - `set_configuration` always answers `{}` (the docs say an object with the modified parameters
-    without showing one). `monitor.infer` is accepted and ignored (the device would adopt the
-    last server that contacted it). The `/template`, `/fingerprint`, `/tag` and `/catra_event`
-    notifications are never emitted (nor `secbox`). The Monitor always uses `http://`; there is no
+    without showing one). With `monitor.infer=1` the Monitor hostname follows the address of the last
+    (non-loopback) caller of a `.fcgi` endpoint. The `/template`, `/fingerprint`, `/tag` and `/catra_event`
+    notifications are never emitted. The Monitor always uses `http://`; there is no
     https support.
   - A single Push command reports `response` as a JSON string, like the `transactions` branch and
     the docs' field table (the docs' example shows an object, but consumers parse the string).

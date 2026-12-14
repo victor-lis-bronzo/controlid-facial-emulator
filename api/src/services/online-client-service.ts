@@ -19,6 +19,7 @@ import type { ConfigService } from './config-service.js';
 import { jsonObject, serverUrl, type DeviceHttpFn, type DeviceHttpResponse } from './device-http.js';
 import type { DeviceHardware, Schedule } from './device-hardware.js';
 import { deriveFaceTemplate } from './face-template.js';
+import { readImageInfo } from './image-utils.js';
 import type { InterceptionLogger } from './interception-logger.js';
 import type { MonitorNotifier } from './monitor-notifier.js';
 import type { OperationModeService } from './operation-mode-service.js';
@@ -29,6 +30,7 @@ import type { ObjectStore } from '../repositories/object-store.js';
 import type { PhotoStorage } from '../repositories/photo-storage.js';
 import type { UserRepository } from '../repositories/user-repository.js';
 import type { DeviceModel } from '../shared/config-catalog.js';
+import type { FirmwareLine } from '../shared/firmware-line.js';
 import { ACCESS_EVENT, type PushFailureCategory } from '../shared/index.js';
 
 /** The credential presented to the device. `user` is a local identification (Pro only). */
@@ -45,6 +47,8 @@ export type IdentificationType = (typeof IDENTIFICATION_TYPES)[number];
 /** `result.event` of "Mensagem de Retorno": 1 … 18; 14 is "no response, do nothing". */
 const MAX_RESULT_EVENT = 18;
 const NO_ACTION_EVENT = 14;
+/** `result.event` 4: identification pending (the second factor is still to come). */
+const PENDING_EVENT = 4;
 /** How long the server's `message` stays on screen. */
 const MESSAGE_MS = 5_000;
 
@@ -69,6 +73,8 @@ export interface AppliedResult {
   actions: { action: string; parameters: string; status: 'executed' | 'rejected'; error?: string }[];
   access_log_id: number | null;
   user_image?: { fetched: boolean; bytes?: number };
+  /** Event 4 (identification pending): what the server asks for next (`biometry`, `card`...). */
+  next_event?: string;
 }
 
 export interface IdentificationOutcome extends Partial<ServerExchange> {
@@ -94,6 +100,8 @@ export interface OnlineClientDeps {
   schedule: Schedule;
   deviceId: number;
   deviceModel: DeviceModel;
+  /** Firmware line: V6 sends mask-aware templates and cannot self-enroll. */
+  firmwareLine: FirmwareLine;
   /** Device clock, epoch ms. */
   now: () => number;
 }
@@ -420,7 +428,7 @@ export class OnlineClientService {
         const template = await this.faceTemplate(input);
         // Firmware V6 (iDFace) sends one template per matcher, V7+ a single one.
         const fields: Record<string, string> =
-          this.deps.deviceModel === 'idface' ?
+          this.deps.firmwareLine === 'V6' ?
             flag(input.face_mask) ?
               { templateFF: '', templateMF: '', templateMM: template }
             : { templateFF: template, templateMF: template, templateMM: '' }
@@ -506,6 +514,13 @@ export class OnlineClientService {
     }
     const applied: AppliedResult = { event, message: '', actions: [], access_log_id: null };
     if (event === NO_ACTION_EVENT) {
+      return applied;
+    }
+    if (event === PENDING_EVENT) {
+      // Multi-factor: the device waits for the next credential; nothing is logged or opened yet.
+      if (typeof result.next_event === 'string') {
+        applied.next_event = result.next_event;
+      }
       return applied;
     }
 
@@ -612,8 +627,48 @@ export class OnlineClientService {
     });
   }
 
+  /**
+   * `face_create.fcgi`: the result of an asynchronous remote face enrollment when the device
+   * returns the photo (`enroller.return_face_template` = 0).
+   */
+  async faceCreated(userId: number, imageBase64: string): Promise<ServerExchange | null> {
+    const settings = await this.settings();
+    if (!settings.online || this.inContingency()) {
+      return null;
+    }
+    const info = readImageInfo(Buffer.from(imageBase64, 'base64'));
+    return this.sendJson(settings, 'face_create.fcgi', {
+      user_id: userId,
+      device_id: this.deps.deviceId,
+      face: { image: imageBase64, width: info?.width ?? 0, height: info?.height ?? 0 },
+    });
+  }
+
+  /** `new_rex_log.fcgi`: the exit (REX) button was pressed; the server only takes note. */
+  async rexLog(input: Record<string, unknown>): Promise<ServerExchange> {
+    const settings = await this.settings();
+    if (!settings.online) {
+      throw new ValidationError('Online mode is off (general.online = 0).', 'online');
+    }
+    return this.sendJson(settings, 'new_rex_log.fcgi', {
+      device_id: this.deps.deviceId,
+      rex_log: {
+        time: Math.floor(this.deps.now() / 1000),
+        event: 11,
+        user_id: integer(input, 'user_id', 0),
+        portal_id: integer(input, 'portal_id', 1),
+      },
+    });
+  }
+
   /** `new_user_enrolled.fcgi`: a face self-enrollment done at the device. */
   async userEnrolled(userId: number): Promise<ServerExchange> {
+    if (this.deps.firmwareLine === 'V6') {
+      throw new ValidationError(
+        'new_user_enrolled.fcgi is not available on firmware V6 (iDFace).',
+        'firmware',
+      );
+    }
     const settings = await this.settings();
     if (!settings.online) {
       throw new ValidationError('Online mode is off (general.online = 0).', 'online');

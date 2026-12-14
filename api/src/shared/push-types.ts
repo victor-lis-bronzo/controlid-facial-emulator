@@ -117,6 +117,18 @@ export interface DoorNotification {
   time: number;
 }
 
+/**
+ * The `secbox` webhook (the iDFace relay is a SecBox): `event.type` 1 OPEN, 2 CLOSE, 3 GIVE UP.
+ * `access_event_id` only when `monitor.inform_access_event_id` is 1.
+ */
+export interface SecBoxNotification {
+  secbox: { id: number; open: boolean };
+  event: { type: 1 | 2 | 3; name: 'OPEN' | 'CLOSE' | 'GIVE UP'; time: number; uuid: string };
+  access_event_id?: number;
+  device_id: number;
+  time: number;
+}
+
 /** `usb_drive` notification: an audit-log entry of the `usb` category. */
 export interface UsbDriveNotification {
   usb_drive: { event: string };
@@ -158,6 +170,7 @@ export type WebhookNotification =
   | DeviceIsAliveNotification
   | OperationModeNotification
   | DoorNotification
+  | SecBoxNotification
   | UsbDriveNotification
   | SipCallNotification
   | AccessPhotoNotification

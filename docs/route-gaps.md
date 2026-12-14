@@ -6,12 +6,12 @@ Full list of the ~40 "object" types documented by the official
 `create_objects.fcgi` / `load_objects.fcgi` / `modify_objects.fcgi` /
 `destroy_objects.fcgi`, against what this emulator implements today.
 
-Per [ADR 0002](adr/0002-full-route-coverage-mocked-hardware.md), every row
-below is either implemented or a Route Gap — never a permanent "out of
-scope". See [CONTEXT.md](../CONTEXT.md) for the Documented Divergence /
+Per [ADR 0003](adr/0003-facial-readers-only-scope.md), the scope is the facial readers
+(iDFace / iDFace Max): every row below is either implemented or a Route Gap. `uhf_tags` and
+`catra_infos` (turnstile / UHF hardware) were removed as out of scope. See [CONTEXT.md](../CONTEXT.md) for the Documented Divergence /
 Route Gap distinction.
 
-## Implemented (46)
+## Implemented (44)
 
 | Object | Table | Repository |
 | --- | --- | --- |
@@ -25,7 +25,6 @@ Route Gap distinction.
 | `templates` | `templates` | `api/src/repositories/object-store.ts` |
 | `cards` | `cards` | `api/src/repositories/object-store.ts` |
 | `qrcodes` | `qrcodes` | `api/src/repositories/object-store.ts` |
-| `uhf_tags` | `uhfTags` | `api/src/repositories/object-store.ts` |
 | `pins` | `pins` | `api/src/repositories/object-store.ts` |
 | `alarm_zones` | `alarmZones` | `api/src/repositories/object-store.ts` |
 | `user_roles` | `userRoles` | `api/src/repositories/object-store.ts` |
@@ -37,7 +36,6 @@ Route Gap distinction.
 | `holidays` | `holidays` | `api/src/repositories/object-store.ts` |
 | `alarm_logs` | `alarmLogs` | `api/src/repositories/object-store.ts` |
 | `devices` | `devices` | `api/src/repositories/object-store.ts` |
-| `catra_infos` | `catraInfos` | `api/src/repositories/object-store.ts` |
 | `log_types` | `logTypes` | `api/src/repositories/object-store.ts` |
 | `sec_boxs` | `secBoxs` | `api/src/repositories/object-store.ts` |
 | `contacts` | `contacts` | `api/src/repositories/object-store.ts` |
@@ -77,7 +75,7 @@ from the Drizzle tables, and are diffed against the documented field list
 
 ## Route Gaps (0)
 
-All ~40 documented Access API object types are implemented. The object-CRUD
+All documented object types a facial reader exposes are implemented. The object-CRUD
 side of [spec #41](https://github.com/victor-lis-bronzo/controlid-facial-emulator/issues/41)
 (tickets #43–#76) is complete; see git history for the individual
 `feat(api): implement <object> Access API object (#N)` commits. Per
@@ -125,5 +123,8 @@ Implemented as Phase 5 (#128-#130): online mode (the `new_*` identification even
 Implemented as Phase 6 (#131-#136): the local access decision (credentials, access rules, time
 zones and holidays, contingency cards, antipassback, two-person rule, duress).
 
-Still documented but not implemented (Route Gaps): network settings and the push-delivery
-variant of the exports.
+Implemented as the facial-reader rework (#170-#179): firmware lines, capacity tiers, enrolment fidelity,
+Monitor `secbox`, Online audit, SIP, spoken messages, kiosk icons, streaming, network and Wi-Fi, and the
+conformance suite.
+
+Still documented but not implemented (Route Gaps): the push-delivery variant of the exports.

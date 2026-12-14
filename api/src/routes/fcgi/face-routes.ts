@@ -8,7 +8,7 @@
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerHookHandler } from 'fastify';
 import type { Container } from '../../composition/container.js';
-import { BadRequestError } from '../errors.js';
+import { BadRequestError, NotFoundError } from '../errors.js';
 
 /**
  * Largest JSON body of `user_set_image_list`: images of up to 2 MB (docs) travel
@@ -159,6 +159,9 @@ export function registerFaceRoutes(
   });
 
   app.get('/is_identifying.fcgi', guard, async (_request, reply) => {
+    if (container.firmwareLine !== 'V6') {
+      throw new NotFoundError(`is_identifying is not available on firmware ${container.firmwareLine}.`);
+    }
     reply.type('application/json');
     return { is_identifying: face.isIdentifying() };
   });

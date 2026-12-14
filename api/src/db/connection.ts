@@ -139,11 +139,6 @@ const CREATE_TABLE_STATEMENTS: readonly string[] = [
     value TEXT NOT NULL,
     user_id TEXT NOT NULL
   )`,
-  `CREATE TABLE IF NOT EXISTS uhf_tags (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    value TEXT NOT NULL,
-    user_id TEXT NOT NULL
-  )`,
   `CREATE TABLE IF NOT EXISTS pins (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     value TEXT NOT NULL,
@@ -226,13 +221,6 @@ const CREATE_TABLE_STATEMENTS: readonly string[] = [
     name TEXT NOT NULL,
     ip TEXT NOT NULL,
     public_key TEXT NOT NULL DEFAULT ''
-  )`,
-  `CREATE TABLE IF NOT EXISTS catra_infos (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    left_turns TEXT,
-    right_turns TEXT,
-    entrance_turns TEXT,
-    exit_turns TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS log_types (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -503,7 +491,6 @@ const RENAMED_COLUMNS: readonly (readonly [table: string, from: string, to: stri
 const UNIQUE_INDEXES: readonly (readonly [name: string, table: string, column: string])[] = [
   ['ux_cards_value', 'cards', 'value'],
   ['ux_qrcodes_value', 'qrcodes', 'value'],
-  ['ux_uhf_tags_value', 'uhf_tags', 'value'],
   ['ux_pins_value', 'pins', 'value'],
   ['ux_pins_user_id', 'pins', 'user_id'],
 ];

@@ -4,6 +4,7 @@
  * arrives here as the recognized `userId`.
  */
 import { hashWithSalt } from '../password-hash.js';
+import { resolveTotpCard, type TotpSettings } from './totp.js';
 
 export type Row = Record<string, unknown>;
 
@@ -22,6 +23,8 @@ export interface CredentialData {
   cards: Row[];
   qrcodes: Row[];
   pins: Row[];
+  /** Dynamic QR Code (TOTP) settings and the clock they are checked on. */
+  totp?: { settings: TotpSettings; now: number };
 }
 
 /** The `identifier.*_identification_enabled` switches. */
@@ -99,7 +102,15 @@ export function identify(
         data.qrcodes.find((q) => String(q.value) === credential.value) ??
         // V7 stores a QR Code as a card of `credential_type` 2.
         data.cards.find((c) => Number(c.credential_type) === 2 && String(c.value) === credential.value);
-      return qr ? found(qr.user_id) : null;
+      if (qr) {
+        return found(qr.user_id);
+      }
+      // Dynamic QR (TOTP): the content carries a one-time code and the card value.
+      const dynamic =
+        data.totp === undefined ? null : (
+          resolveTotpCard(credential.value, data.cards, data.totp.now, data.totp.settings)
+        );
+      return dynamic ? found(dynamic.user_id) : null;
     }
     case 'pin': {
       const pin = data.pins.find((p) => String(p.value) === credential.value);

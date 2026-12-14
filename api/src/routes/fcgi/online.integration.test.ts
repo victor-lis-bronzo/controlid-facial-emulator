@@ -206,6 +206,47 @@ describe('online identification events (#128)', () => {
   });
 });
 
+describe('online audit (#178)', () => {
+  it('face_create carries the photo and its size', async () => {
+    h = await new Harness().boot();
+    await h.goOnline(1);
+    h.sent.length = 0;
+    const image = jpegBytes().toString('base64');
+    await h.container.online.faceCreated(7, image);
+    expect(h.sent[0]?.url).toBe('http://server.test/api/face_create.fcgi');
+    const body = JSON.parse(h.sent[0]?.body ?? '');
+    expect(body).toMatchObject({ user_id: 7, device_id: 478435, face: { image } });
+    expect(typeof body.face.width).toBe('number');
+    expect(typeof body.face.height).toBe('number');
+  });
+
+  it('new_rex_log sends the exit-button event', async () => {
+    h = await new Harness().boot();
+    await h.goOnline(1);
+    h.sent.length = 0;
+    expect((await h.post('/api/online/rex-log', { user_id: 3, portal_id: 1 })).status).toBe(200);
+    expect(h.sent[0]?.url).toBe('http://server.test/api/new_rex_log.fcgi');
+    expect(JSON.parse(h.sent[0]?.body ?? '')).toEqual({
+      device_id: 478435,
+      rex_log: { time: 1700000000, event: 11, user_id: 3, portal_id: 1 },
+    });
+  });
+
+  it('event 4 (pending) keeps next_event and neither logs nor opens', async () => {
+    h = await new Harness().boot();
+    await h.goOnline(0);
+    h.reply = () => ({ body: { result: { event: 4, next_event: 'biometry', user_name: 'Test', user_id: 0 } } });
+    const { body } = await h.post('/api/online/identify', { type: 'card', card_value: 9 });
+    expect(body.applied).toMatchObject({ event: 4, next_event: 'biometry', access_log_id: null });
+    expect(await h.logs()).toHaveLength(0);
+  });
+
+  it('is rejected when online mode is off', async () => {
+    h = await new Harness().boot();
+    expect((await h.post('/api/online/rex-log', {})).status).toBe(400);
+  });
+});
+
 describe('server result and contingency (#129)', () => {
   it('runs the actions, shows the message and writes the access log', async () => {
     h = await new Harness().boot();

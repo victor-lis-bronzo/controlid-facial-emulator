@@ -195,7 +195,7 @@ export class AccessControlService {
       case 'user':
         return { type, userId: integer(input, 'user_id') };
       case 'face': {
-        const found = this.deps.face.recognize(await this.faceImage(input));
+        const found = await this.deps.face.recognize(await this.faceImage(input));
         return {
           type,
           userId: found?.userId ?? null,
@@ -238,7 +238,22 @@ export class AccessControlService {
 
   private async credentialData(): Promise<CredentialData> {
     const { store } = this.deps;
+    const face = await this.deps.config.get('face_id', [
+      'totp_enabled',
+      'totp_window_size',
+      'totp_window_num',
+      'totp_tz_offset',
+    ]);
     return {
+      totp: {
+        now: this.deps.now(),
+        settings: {
+          enabled: Number(face.totp_enabled) === 1,
+          windowSize: Number(face.totp_window_size),
+          windowNum: Number(face.totp_window_num),
+          tzOffsetHours: Number(face.totp_tz_offset),
+        },
+      },
       users: await store.load('users'),
       cards: await store.load('cards'),
       qrcodes: await store.load('qrcodes'),

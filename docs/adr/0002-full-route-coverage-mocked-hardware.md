@@ -1,3 +1,5 @@
+> **Superseded in scope by [ADR 0003](0003-facial-readers-only-scope.md):** a cobertura "completa" vale apenas para o que os leitores faciais (iDFace / iDFace Max) expõem.
+
 # Cobertura completa de rotas da Access API, com hardware sempre mockado
 
 O emulador existe para ser um back-end RESTful mockável: uma aplicação

@@ -27,8 +27,10 @@ import { config } from '../db/schema.js';
 import {
   catalogFor,
   defaultsFor,
+  DEFAULT_LINE,
   type ConfigPatch,
   type DeviceModel,
+  type FirmwareLine,
   type MonitorConfig,
   type ParamSpec,
 } from '../shared/index.js';
@@ -71,6 +73,8 @@ const MONITOR_KEYS: readonly (keyof MonitorConfig)[] = [
 export interface ConfigServiceOptions {
   /** Emulated hardware; scopes which catalog rows apply. Default: `idface`. */
   deviceModel?: DeviceModel;
+  /** Firmware line; gates the rows that exist only on some lines. Default: the model's. */
+  firmwareLine?: FirmwareLine;
 }
 
 function isString(value: unknown): value is string {
@@ -83,6 +87,7 @@ function isString(value: unknown): value is string {
  */
 export class ConfigService {
   readonly deviceModel: DeviceModel;
+  readonly firmwareLine: FirmwareLine;
   private readonly catalog: Map<string, Map<string, ParamSpec>>;
   private readonly defaults: Record<string, Record<string, string | number>>;
 
@@ -91,8 +96,9 @@ export class ConfigService {
     options: ConfigServiceOptions = {},
   ) {
     this.deviceModel = options.deviceModel ?? 'idface';
-    this.catalog = catalogFor(this.deviceModel);
-    this.defaults = defaultsFor(this.deviceModel);
+    this.firmwareLine = options.firmwareLine ?? DEFAULT_LINE[this.deviceModel];
+    this.catalog = catalogFor(this.deviceModel, this.firmwareLine);
+    this.defaults = defaultsFor(this.deviceModel, this.firmwareLine);
   }
 
   /**

@@ -434,3 +434,69 @@ describe('sip_call', () => {
     expect((await h.pushesTo('sip_call'))[0]?.body).toEqual({ device_id: DEVICE_ID, time: NOW_S });
   });
 });
+
+describe('secbox (iDFace relay)', () => {
+  it('sends OPEN then CLOSE with the documented envelope', async () => {
+    await boot();
+    await h.post('/execute_actions.fcgi', { actions: [{ action: 'sec_box', parameters: 'id=65793, reason=1' }] });
+    h.clock += 3001;
+    await h.app.timers.fireAll();
+    const pushes = await h.pushesTo('secbox');
+    expect(pushes).toHaveLength(2);
+    expect(pushes[0]?.body).toMatchObject({
+      secbox: { id: 65793, open: true },
+      event: { type: 1, name: 'OPEN', time: NOW_S },
+      device_id: DEVICE_ID,
+      time: NOW_S,
+    });
+    expect(pushes[0]?.body.event.uuid).toMatch(/^[0-9a-f]{8}$/);
+    expect(pushes[1]?.body).toMatchObject({
+      secbox: { id: 65793, open: false },
+      event: { type: 2, name: 'CLOSE' },
+    });
+    expect(pushes[0]?.body).not.toHaveProperty('access_event_id');
+  });
+
+  it('adds access_event_id only when monitor.inform_access_event_id is 1', async () => {
+    await boot();
+    await h.configureMonitor({ inform_access_event_id: 1 });
+    await h.post('/execute_actions.fcgi', { actions: [{ action: 'sec_box', parameters: 'id=65793, reason=1' }] });
+    const [open] = await h.pushesTo('secbox');
+    const events = (await h.post('/load_objects.fcgi', { object: 'access_events' })).body.access_events;
+    expect(events[0]).toMatchObject({ event: 'secbox', type: 'OPEN' });
+    expect(open?.body.access_event_id).toBe(Number(events[0].id));
+  });
+
+  it('does not repeat OPEN while the relay is already open', async () => {
+    await boot();
+    const act = { actions: [{ action: 'sec_box', parameters: 'id=65793, reason=1' }] };
+    await h.post('/execute_actions.fcgi', act);
+    await h.post('/execute_actions.fcgi', act);
+    expect(await h.pushesTo('secbox')).toHaveLength(1);
+  });
+});
+
+describe('monitor.infer', () => {
+  it('follows the address of the last caller of a .fcgi endpoint when enabled', async () => {
+    await boot();
+    await h.configureMonitor({ infer: 1 });
+    await h.app.app.inject({
+      method: 'POST',
+      url: `/session_is_valid.fcgi?session=${h.token}`,
+      remoteAddress: '10.1.2.3',
+    });
+    const monitor = (await h.post('/get_configuration.fcgi', { monitor: ['hostname'] })).body.monitor;
+    expect(monitor.hostname).toBe('10.1.2.3');
+  });
+
+  it('keeps the hostname when disabled', async () => {
+    await boot();
+    await h.app.app.inject({
+      method: 'POST',
+      url: `/session_is_valid.fcgi?session=${h.token}`,
+      remoteAddress: '10.1.2.3',
+    });
+    const monitor = (await h.post('/get_configuration.fcgi', { monitor: ['hostname'] })).body.monitor;
+    expect(monitor.hostname).toBe('192.168.0.20');
+  });
+});

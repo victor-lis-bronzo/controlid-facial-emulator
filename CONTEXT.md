@@ -56,7 +56,7 @@ Comportamento de uma rota existente que é deliberadamente simplificado em rela�
 _Avoid_: Limitation, Known issue
 
 **Route Gap**:
-Endpoint ou objeto documentado na Access API oficial que ainda não tem implementação no emulador — é item de backlog, não uma divergência permanente.
+Endpoint ou objeto documentado na Access API oficial **e exposto por um leitor facial (iDFace / iDFace Max)** que ainda não tem implementação no emulador — é item de backlog, não uma divergência permanente.
 _Avoid_: Out of scope, Missing feature
 
 **Device Clock**:

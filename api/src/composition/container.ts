@@ -18,6 +18,10 @@
  * See design.md → "Architecture (composition root)", "Container wiring", and the
  * component interfaces for the admin services/repositories.
  */
+import { NetworkService } from '../services/network-service.js';
+import { ExtrasService } from '../services/extras-service.js';
+import { CapacityService } from '../services/capacity-service.js';
+import type { FirmwareLine } from '../shared/firmware-line.js';
 import type { DrizzleDb } from '../db/connection.js';
 import type { ResolvedConfig } from './bootstrap.js';
 import { ConfigService } from '../services/config-service.js';
@@ -104,6 +108,14 @@ export interface BuildContainerOverrides {
  * a thin translator over one of these services.
  */
 export interface Container {
+  /** Firmware line (V6/V7/V8): gates the endpoints and fields that exist on some lines only. */
+  readonly firmwareLine: FirmwareLine;
+  /** Face capacity tiers (Lite/Pro licences). */
+  readonly capacity: CapacityService;
+  /** SIP intercom, spoken messages, kiosk icons, streaming logo/video (mocked). */
+  readonly extras: ExtrasService;
+  /** Network settings and the Wi-Fi API (mocked, never applied to the host). */
+  readonly network: NetworkService;
   readonly config: ConfigService;
   /** Device-level key/value state (credentials, clock offset, OEM, ...). */
   readonly deviceState: DeviceStateRepository;
@@ -178,7 +190,10 @@ export function buildContainer(
   resolved: ResolvedConfig,
   overrides: BuildContainerOverrides = {},
 ): Container {
-  const config = new ConfigService(db, { deviceModel: resolved.deviceModel });
+  const config = new ConfigService(db, {
+    deviceModel: resolved.deviceModel,
+    firmwareLine: resolved.firmwareLine,
+  });
   const deviceState = new DeviceStateRepository(db);
   const clock = new DeviceClock(overrides.now, deviceState);
   const audit = new AuditService(db, clock.now);
@@ -270,6 +285,14 @@ export function buildContainer(
     deviceModel: resolved.deviceModel,
     schedule: overrides.hardwareSchedule,
   });
+  // `system` is built below; licensing only calls it later, when a request arrives.
+  const capacity: CapacityService = new CapacityService({
+    state: deviceState,
+    deviceModel: resolved.deviceModel,
+    firmwareLine: resolved.firmwareLine,
+    // Licensing wipes the data and reboots, like a factory reset that keeps the configuration.
+    wipeAndReboot: (): Promise<void> => system.factoryReset({ keep_all_config: true }),
+  });
   const face = new FaceService({
     users,
     userAdmin,
@@ -277,6 +300,8 @@ export function buildContainer(
     templates: faceTemplates,
     config,
     deviceModel: resolved.deviceModel,
+    firmwareLine: resolved.firmwareLine,
+    capacity,
     now: clock.now,
   });
   const operationMode = new OperationModeService({ notifier, config, now: clock.now });
@@ -295,6 +320,7 @@ export function buildContainer(
     schedule: overrides.hardwareSchedule ?? defaultSchedule,
     deviceId: resolved.deviceId,
     deviceModel: resolved.deviceModel,
+    firmwareLine: resolved.firmwareLine,
     now: clock.now,
   });
   const heartbeat = new MonitorHeartbeat({
@@ -316,6 +342,9 @@ export function buildContainer(
   const enrollment = new EnrollmentService({
     onFaceTemplate: (userId, template) => {
       online.faceTemplateCreated(userId, template).catch(() => undefined);
+    },
+    onFaceImage: (userId, image) => {
+      online.faceCreated(userId, image).catch(() => undefined);
     },
     notifier,
     config,
@@ -345,7 +374,19 @@ export function buildContainer(
     deviceModel: resolved.deviceModel,
     now: clock.now,
   });
-  const system = new SystemService({
+  const extras = new ExtrasService({
+    config,
+    notifier,
+    deviceModel: resolved.deviceModel,
+    firmwareLine: resolved.firmwareLine,
+    sipEnabled: () => capacity.sipEnabled(),
+  });
+  const network = new NetworkService({
+    state: deviceState,
+    firmwareLine: resolved.firmwareLine,
+    defaults: DEVICE_ADDRESS,
+  });
+  const system: SystemService = new SystemService({
     db,
     config,
     sessions,
@@ -356,12 +397,15 @@ export function buildContainer(
     objectStore,
     photos,
     hardware,
-    peripherals: [camera, enrollment, operationMode, online, pushClient, accessControl],
+    peripherals: [camera, enrollment, operationMode, online, pushClient, accessControl, extras],
+    capacity,
+    network,
     info: {
       deviceId: resolved.deviceId,
       deviceModel: resolved.deviceModel,
       deviceSerial: resolved.deviceSerial,
       firmwareVersion: resolved.firmwareVersion,
+      firmwareLine: resolved.firmwareLine,
       webServerPort: resolved.port,
     },
   });
@@ -386,6 +430,10 @@ export function buildContainer(
   audit.record('boot', 'System boot');
 
   return {
+    firmwareLine: resolved.firmwareLine,
+    capacity,
+    extras,
+    network,
     config,
     deviceState,
     clock,
