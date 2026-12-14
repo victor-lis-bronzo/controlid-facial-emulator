@@ -128,9 +128,10 @@ is called out here so you can distinguish emulated behavior from the reference:
   response for this endpoint, so the field set is inferred; the model and the firmware line are read
   back from the serial prefix (`EMULATOR_DEVICE_MODEL` / `EMULATOR_FIRMWARE_VERSION` choose it, or
   `EMULATOR_DEVICE_SERIAL` overrides the whole serial).
-- **Event codes.** The docs number only some access-log `event` values; the emulator uses the numbered
-  ones (for example 6 denied, 7 granted, 10-12 remote openings) and keeps the rest as plain names in
-  the audit log. A client must not rely on a code the docs do not number.
+- **Event codes.** The docs list the access event types but number only some of them. The emulator
+  uses the numbers it can ground (6 denied, 7 granted, 10-12 for the remote openings by `reason`,
+  1-15 accepted by `remote_user_authorization`); a client should not rely on a code the docs do not
+  number.
 - **No temperature.** The docs describe no temperature measurement for the iDFace / iDFace Max, so the
   emulator exposes no temperature field, configuration key or event.
 - **Reboot.** Only ends sessions, restarts the uptime counter and writes a `boot` audit
