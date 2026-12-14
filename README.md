@@ -7,8 +7,8 @@
 
 A plug-and-play, open-source emulator of the **Control-iD facial access control reader**.
 It faithfully reproduces the device's HTTP (`.fcgi`) REST API, its configuration
-persistence, and its proactive Push/webhook communication — packaged as a single
-lightweight Docker container with a built-in web control panel.
+persistence, and its proactive Push/webhook communication — packaged as two
+lightweight Docker images: the API and the web control panel.
 
 Point an existing Control-iD integration at the emulator instead of physical hardware:
 drive simulated access events (authorized / denied / keep-alive) from the `/admin` panel,
@@ -30,28 +30,39 @@ required.
 
 ## Quick start (Docker)
 
-Run the published image directly:
+The project ships **two images**, published to Docker Hub as `controlid-emulator`
+(tags `api-<version>` / `api-latest` and `web-<version>` / `web-latest`):
 
-```bash
-docker run --rm -p 8080:8080 \
-  -e EMULATOR_STATE_MODE=ephemeral \
-  <your-dockerhub-username>/controlid-facial-emulator:latest
-```
+- **`api`**: the Fastify API (`.fcgi` endpoints, Push/Monitor/Online clients), port 8080.
+- **`web`**: the control panel (Nginx serving the React app and proxying to the API), port 80.
 
-Or start it with Docker Compose (persistent mode with a named `/data` volume):
+Start both with Docker Compose (persistent mode with a named `/data` volume):
 
 ```bash
 docker compose up
 ```
 
+Or run the published images yourself (ephemeral state):
+
+```bash
+docker network create emulator
+docker run -d --rm --name api --network emulator -p 8080:8080 \
+  -e EMULATOR_STATE_MODE=ephemeral \
+  <your-dockerhub-username>/controlid-emulator:api-latest
+docker run -d --rm --name web --network emulator -p 80:80 \
+  -e API_HOST=http://api:8080 \
+  <your-dockerhub-username>/controlid-emulator:web-latest
+```
+
+The API image works on its own if you only need the device endpoints (no control panel).
+
 Once running:
 
 - **API server** (`.fcgi` endpoints + control-panel API): <http://localhost:8080>
-- **Web control panel**: <http://localhost:8080/admin>
+- **Web control panel**: <http://localhost/admin>
 
-> Replace `<your-dockerhub-username>` with the Docker Hub namespace the image is published
-> under (the [CD pipeline](#cicd) pushes to
-> `${DOCKERHUB_USERNAME}/controlid-facial-emulator`).
+> Replace `<your-dockerhub-username>` with the Docker Hub namespace the images are
+> published under (the [CD pipeline](#cicd) pushes to `${DOCKERHUB_USERNAME}/controlid-emulator`).
 
 ### Verify it's running
 
@@ -70,7 +81,7 @@ Expected response:
 { "session": "apx7NM2CErTcvXpuvExuzaZ" }
 ```
 
-You can also open <http://localhost:8080/admin> in a browser to reach the control panel.
+You can also open <http://localhost/admin> in a browser to reach the control panel (the `web` image).
 
 ---
 
@@ -318,7 +329,7 @@ silently, except the ones triggered from the Debug Console, which show `no_targe
 
 ## WebGUI
 
-The web app at <http://localhost:8080/admin> is a from-scratch rewrite that mirrors the
+The web app at <http://localhost/admin> is a from-scratch rewrite that mirrors the
 Control-iD device's own admin UI, built exclusively against the `.fcgi` compatibility
 surface above (no separate control-panel API). Today it covers:
 
