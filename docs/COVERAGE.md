@@ -163,7 +163,7 @@ Control-iD device's own admin UI. The theme is neutral and every screen carries 
 | Rede e Wi-Fi | `/admin/network` | Network settings, IP conflict check, Wi-Fi (V8), SNMP |
 | Interfonia SIP | `/admin/sip` | SIP status, call, account, ring tone, phone icon |
 | Personalização | `/admin/customization` | Spoken messages, kiosk, streaming logo and video |
-| Debug Console | `/admin/debug` | Simulate events, present credentials, simulated hardware (door sensors, GPIO, alarm, HID / Wiegand cards, RFID module, connection test), remote enrollment, interception log |
+| Debug Console | `/admin/debug` | Simulate events, present credentials, simulated hardware (door sensors, GPIO, alarm, HID / Wiegand cards, RFID module, connection test), remote enrollment, camera and face analysis, interception log |
 
 An older REST surface under `/api/admin/*` is still served (below); the panel does not use it.
 
