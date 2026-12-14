@@ -165,7 +165,7 @@ is called out here so you can distinguish emulated behavior from the reference:
   line ends; `export_objects.fcgi` writes the custom-tables metadata block, then for each
   table a line with its name, the header, the rows and an empty line; AFD files (Portaria
   595 by default, 671 with `mode=671`) are simplified (header, granted-access punches
-  with NSR = access-log id, trailer; employer fields zeroed: the docs list no employer data, parameter or setting for the AFD, checked 2026-12-14) with CRLF line ends;
+  with NSR = access-log id, trailer; employer fields zeroed) with CRLF line ends;
   `export_audit_logs.fcgi` writes `YYYY-MM-DD HH:MM:SS [category] message` lines in
   English, and treats omitted category flags as "all"; the push-delivery variant of the
   exports is not implemented (not in the referenced documentation). `report_generate.fcgi`
