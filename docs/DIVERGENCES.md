@@ -179,7 +179,7 @@ is called out here so you can distinguish emulated behavior from the reference:
   the injected inputs) to its power-on state. The `/api/hardware/*` control endpoints
   inject what sensors would report (door sensor, tamper, cards, alarm triggers), and
   `GET /api/hardware/state` shows what the device was asked to do (last screen message and
-  buzzer calls); there is no Debug Console section for them yet.
+  buzzer calls); the Debug Console has a "Hardware simulado" panel over them.
   - **`execute_actions`.** Only `door` (`door=N`, the relay must be enabled) and `sec_box`
     (`id=<uid>` of an enabled `sec_boxs` row; `reason` 0-3 optional) are
     accepted; `catra` and `open_collector` (turnstile-only) and unknown actions return `400`
