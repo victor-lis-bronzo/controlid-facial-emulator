@@ -129,20 +129,20 @@ export function DebugConsolePage() {
   return (
     <div className="max-w-6xl mx-auto p-6">
       <div className="mb-6">
-        <h2 aria-label="Debug Console" className="text-2xl font-bold tracking-tight text-white">
+        <h2 aria-label="Debug Console" className="text-2xl font-bold tracking-tight text-ink">
           Debug Console
         </h2>
-        <p className="text-sm text-slate-400 mt-1">
+        <p className="text-sm text-muted mt-1">
           Simule eventos de acesso e acompanhe o log de interceptação sem hardware físico.
         </p>
       </div>
 
       {/* Simulate panel */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-sm mb-6">
-        <h3 className="text-lg font-bold text-white mb-4">Simular Evento</h3>
+      <div className="rounded-xl border border-line bg-surface p-6 mb-6">
+        <h3 className="text-lg font-bold text-ink mb-4">Simular Evento</h3>
 
         {identitiesError && (
-          <div className="mb-4 rounded-lg bg-rose-500/10 border border-rose-500/20 p-4 text-sm text-rose-400">
+          <div className="mb-4 rounded-lg bg-danger-soft border border-danger-line p-4 text-sm text-danger">
             {identitiesError}
           </div>
         )}
@@ -150,7 +150,7 @@ export function DebugConsolePage() {
         <div className="mb-4">
           <label
             htmlFor="identity-select"
-            className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1"
+            className="block text-xs font-semibold uppercase tracking-wider text-ink mb-1"
           >
             Identity
           </label>
@@ -160,7 +160,7 @@ export function DebugConsolePage() {
             value={selectedIdentityId ?? ''}
             onChange={(e) => setSelectedIdentityId(e.target.value === '' ? null : Number(e.target.value))}
             disabled={identities.length === 0}
-            className="w-full max-w-sm rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-sm text-white focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+            className="w-full max-w-sm rounded-lg border border-line bg-surface-2 px-3.5 py-2 text-sm text-ink focus:border-focus focus:outline-none focus:ring-1 focus:ring-focus"
           >
             <option value="">Selecione uma identidade</option>
             {identities.map((identity) => (
@@ -172,7 +172,7 @@ export function DebugConsolePage() {
         </div>
 
         {actionError && (
-          <div className="mb-4 rounded-lg bg-rose-500/10 border border-rose-500/20 p-4 text-sm text-rose-400">
+          <div className="mb-4 rounded-lg bg-danger-soft border border-danger-line p-4 text-sm text-danger">
             {actionError}
           </div>
         )}
@@ -181,64 +181,64 @@ export function DebugConsolePage() {
           <button
             onClick={handleAuthorized}
             disabled={selectedIdentityId === null || pendingAction !== null}
-            className="rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-400 disabled:opacity-50 transition-colors"
+            className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-50 transition-colors"
           >
             Simular Acesso Autorizado
           </button>
           <button
             onClick={handleDenied}
             disabled={pendingAction !== null}
-            className="rounded-lg border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-300 hover:bg-slate-800 disabled:opacity-50 transition-colors"
+            className="rounded-lg border border-line px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-2 disabled:opacity-50 transition-colors"
           >
             Simular Acesso Negado
           </button>
           <button
             onClick={handleKeepAlive}
             disabled={pendingAction !== null}
-            className="rounded-lg border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-300 hover:bg-slate-800 disabled:opacity-50 transition-colors"
+            className="rounded-lg border border-line px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-2 disabled:opacity-50 transition-colors"
           >
             Forçar Keep-Alive
           </button>
         </div>
 
         {lastOutcome && (
-          <div role="status" aria-live="polite" className="rounded-lg border border-slate-800 bg-slate-950 p-4">
+          <div role="status" aria-live="polite" className="rounded-lg border border-line bg-bg p-4">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-sm font-semibold text-white">{lastOutcome.label}</span>
+              <span className="text-sm font-semibold text-ink">{lastOutcome.label}</span>
               <span
                 className={
                   lastOutcome.outcome.success
-                    ? 'text-xs font-semibold text-emerald-400'
-                    : 'text-xs font-semibold text-rose-400'
+                    ? 'text-xs font-semibold text-success'
+                    : 'text-xs font-semibold text-danger'
                 }
               >
                 {lastOutcome.outcome.success ? 'Sucesso' : 'Falha'}
               </span>
             </div>
-            <dl className="text-xs text-slate-400 space-y-1">
+            <dl className="text-xs text-muted space-y-1">
               <div>
-                <dt className="inline font-semibold text-slate-300">Alvo: </dt>
+                <dt className="inline font-semibold text-ink">Alvo: </dt>
                 <dd className="inline">{lastOutcome.outcome.target ?? '(nenhum alvo configurado)'}</dd>
               </div>
               <div>
-                <dt className="inline font-semibold text-slate-300">Tentativas: </dt>
+                <dt className="inline font-semibold text-ink">Tentativas: </dt>
                 <dd className="inline">{lastOutcome.outcome.attempts}</dd>
               </div>
               {typeof lastOutcome.outcome.statusCode === 'number' && (
                 <div>
-                  <dt className="inline font-semibold text-slate-300">Código de status: </dt>
+                  <dt className="inline font-semibold text-ink">Código de status: </dt>
                   <dd className="inline">{lastOutcome.outcome.statusCode}</dd>
                 </div>
               )}
               {lastOutcome.outcome.timedOut === true && (
                 <div>
-                  <dt className="inline font-semibold text-slate-300">Tempo esgotado: </dt>
+                  <dt className="inline font-semibold text-ink">Tempo esgotado: </dt>
                   <dd className="inline">sim</dd>
                 </div>
               )}
               {lastOutcome.outcome.failureCategory && (
                 <div>
-                  <dt className="inline font-semibold text-slate-300">Falha: </dt>
+                  <dt className="inline font-semibold text-ink">Falha: </dt>
                   <dd className="inline">{lastOutcome.outcome.failureCategory}</dd>
                 </div>
               )}
@@ -250,29 +250,29 @@ export function DebugConsolePage() {
       <PresentCredentialPanel userId={selectedIdentityId} onSent={() => void loadInterceptionLog()} />
 
       {/* Interception Log panel */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-sm">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800">
-          <h3 className="text-lg font-bold text-white">Interception Log</h3>
+      <div className="rounded-xl border border-line bg-surface overflow-hidden">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-line">
+          <h3 className="text-lg font-bold text-ink">Interception Log</h3>
           <button
             onClick={loadInterceptionLog}
             disabled={interceptionLoading}
-            className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-800 disabled:opacity-50 transition-colors"
+            className="rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-2 disabled:opacity-50 transition-colors"
           >
             Atualizar
           </button>
         </div>
 
         {interceptionError && (
-          <div className="m-6 rounded-lg bg-rose-500/10 border border-rose-500/20 p-4 text-sm text-rose-400">
+          <div className="m-6 rounded-lg bg-danger-soft border border-danger-line p-4 text-sm text-danger">
             {interceptionError}
           </div>
         )}
 
         {interceptionLoading ? (
-          <div className="p-8 text-center text-sm text-slate-400">Carregando log de interceptação...</div>
+          <div className="p-8 text-center text-sm text-muted">Carregando log de interceptação...</div>
         ) : interceptionRecords.length === 0 ? (
           interceptionError ? null : (
-          <div className="p-8 text-center text-sm text-slate-400">
+          <div className="p-8 text-center text-sm text-muted">
             Nenhum registro de interceptação ainda. Simule um evento para ver requisições e webhooks
             aqui.
           </div>
@@ -280,7 +280,7 @@ export function DebugConsolePage() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-800 bg-slate-900/50 text-xs uppercase tracking-wider text-slate-400">
+              <thead className="border-b border-line bg-surface text-xs uppercase tracking-wider text-muted">
                 <tr>
                   <th className="px-6 py-3.5 font-semibold">Direção</th>
                   <th className="px-6 py-3.5 font-semibold">Método</th>
@@ -289,26 +289,26 @@ export function DebugConsolePage() {
                   <th className="px-6 py-3.5 font-semibold">Resultado</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-line">
                 {interceptionRecords.map((record) => (
-                  <tr key={record.id} className="hover:bg-slate-800/40 transition-colors">
+                  <tr key={record.id} className="hover:bg-surface-2 transition-colors">
                     <td className="px-6 py-4">
                       <span
                         className={
                           record.direction === 'inbound'
-                            ? 'rounded px-2 py-0.5 text-xs font-semibold bg-sky-500/10 text-sky-400'
-                            : 'rounded px-2 py-0.5 text-xs font-semibold bg-violet-500/10 text-violet-400'
+                            ? 'rounded px-2 py-0.5 text-xs font-semibold bg-surface-2 text-link'
+                            : 'rounded px-2 py-0.5 text-xs font-semibold bg-surface-2 text-muted'
                         }
                       >
                         {record.direction === 'inbound' ? 'Entrada' : 'Saída'}
                       </span>
                     </td>
-                    <td className="px-6 py-4 font-mono text-xs text-slate-300">{record.method}</td>
+                    <td className="px-6 py-4 font-mono text-xs text-ink">{record.method}</td>
                     <td className="px-6 py-4">
-                      <code className="text-xs text-slate-300">{record.path}</code>
+                      <code className="text-xs text-ink">{record.path}</code>
                     </td>
-                    <td className="px-6 py-4 text-xs text-slate-400">{formatTimestamp(record.timestamp)}</td>
-                    <td className="px-6 py-4 text-xs text-slate-400">{outcomeLabel(record)}</td>
+                    <td className="px-6 py-4 text-xs text-muted">{formatTimestamp(record.timestamp)}</td>
+                    <td className="px-6 py-4 text-xs text-muted">{outcomeLabel(record)}</td>
                   </tr>
                 ))}
               </tbody>

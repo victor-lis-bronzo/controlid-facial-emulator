@@ -91,16 +91,16 @@ export function AccessLogsPage() {
   const current = Math.min(page, pages - 1);
   const visible = filtered.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
   const field =
-    'rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none';
+    'rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-ink focus:border-focus focus:outline-none';
   const button =
-    'rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-800 disabled:opacity-40 cursor-pointer';
+    'rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-2 disabled:opacity-40 cursor-pointer';
 
   return (
     <div className="max-w-6xl mx-auto">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-white">Logs de Acesso</h2>
-          <p className="text-sm text-slate-400 mt-1">Identificações registradas pela leitora</p>
+          <h2 className="text-2xl font-bold tracking-tight text-ink">Logs de Acesso</h2>
+          <p className="text-sm text-muted mt-1">Identificações registradas pela leitora</p>
         </div>
         <div className="flex flex-wrap gap-3">
           <select
@@ -142,20 +142,20 @@ export function AccessLogsPage() {
       </div>
 
       {error && (
-        <div className="mb-4 rounded-lg bg-rose-500/10 border border-rose-500/20 p-4 text-sm text-rose-400">
+        <div className="mb-4 rounded-lg bg-danger-soft border border-danger-line p-4 text-sm text-danger">
           {error}
         </div>
       )}
 
-      <div className="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-sm">
+      <div className="rounded-xl border border-line bg-surface overflow-hidden">
         {loading ? (
-          <div className="p-8 text-center text-sm text-slate-400">Carregando...</div>
+          <div className="p-8 text-center text-sm text-muted">Carregando...</div>
         ) : visible.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-400">Nenhum log de acesso encontrado.</div>
+          <div className="p-8 text-center text-sm text-muted">Nenhum log de acesso encontrado.</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-800 bg-slate-900/50 text-xs uppercase tracking-wider text-slate-400">
+              <thead className="border-b border-line bg-surface text-xs uppercase tracking-wider text-muted">
                 <tr>
                   {['ID', 'Quando', 'Evento', 'Usuário', 'Portal', 'Credencial'].map((title) => (
                     <th key={title} className="px-4 py-3 font-semibold">
@@ -164,19 +164,19 @@ export function AccessLogsPage() {
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-line">
                 {visible.map((log) => (
                   <tr key={log.id}>
-                    <td className="px-4 py-3 font-mono text-xs text-slate-400">{log.id}</td>
-                    <td className="px-4 py-3 text-slate-300">
+                    <td className="px-4 py-3 font-mono text-xs text-muted">{log.id}</td>
+                    <td className="px-4 py-3 text-ink">
                       {new Date(Number(log.time) * 1000).toLocaleString('pt-BR')}
                     </td>
-                    <td className={`px-4 py-3 ${log.event === '7' ? 'text-emerald-400' : 'text-white'}`}>
+                    <td className={`px-4 py-3 ${log.event === '7' ? 'text-success' : 'text-ink'}`}>
                       {EVENT_LABELS[log.event] ?? log.event}
                     </td>
-                    <td className="px-4 py-3 text-slate-300">{nameOf(users, log.user_id)}</td>
-                    <td className="px-4 py-3 text-slate-300">{nameOf(portals, log.portal_id)}</td>
-                    <td className="px-4 py-3 text-slate-400">{credentialOf(log)}</td>
+                    <td className="px-4 py-3 text-ink">{nameOf(users, log.user_id)}</td>
+                    <td className="px-4 py-3 text-ink">{nameOf(portals, log.portal_id)}</td>
+                    <td className="px-4 py-3 text-muted">{credentialOf(log)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -185,7 +185,7 @@ export function AccessLogsPage() {
         )}
       </div>
 
-      <div className="mt-4 flex items-center justify-between text-xs text-slate-400">
+      <div className="mt-4 flex items-center justify-between text-xs text-muted">
         <span>
           {filtered.length} registro(s) · página {current + 1} de {pages}
         </span>

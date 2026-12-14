@@ -47,7 +47,7 @@ interface Feedback {
 function FeedbackLine({ feedback }: { feedback: Feedback | null }) {
   if (!feedback) return null;
   return (
-    <div role="status" className={`text-sm ${feedback.ok ? 'text-emerald-400' : 'text-rose-400'}`}>
+    <div role="status" className={`text-sm ${feedback.ok ? 'text-success' : 'text-danger'}`}>
       {feedback.text}
     </div>
   );
@@ -284,9 +284,9 @@ function SipContent() {
       <form
         aria-label="Conta e servidor"
         onSubmit={save}
-        className="rounded-xl border border-slate-800 bg-slate-900 p-5 shadow-sm space-y-4"
+        className="rounded-xl border border-line bg-surface p-5 space-y-4"
       >
-        <h3 className="text-base font-semibold text-white">Conta e servidor</h3>
+        <h3 className="text-base font-semibold text-ink">Conta e servidor</h3>
         <div className="grid sm:grid-cols-3 gap-4">
           {text('server_ip', 'Servidor')}
           {text('server_port', 'Porta')}
@@ -303,7 +303,7 @@ function SipContent() {
               ['open_door_enabled', 'Abrir porta com DTMF'],
             ] as const
           ).map(([key, label]) => (
-            <label key={key} className="flex items-center gap-2 text-sm text-slate-200">
+            <label key={key} className="flex items-center gap-2 text-sm text-ink">
               <input type="checkbox" checked={flag(key)} onChange={(e) => setFlag(key, e.target.checked)} />
               {label}
             </label>
@@ -368,7 +368,7 @@ export function SipPage() {
         <SipContent />
       ) : (
         <Panel title="Interfonia SIP" badge={<Badge tone="warn">Requer licença Pro</Badge>}>
-          <p className="text-sm text-slate-300">
+          <p className="text-sm text-ink">
             Esta leitora é um {info.model} com licença Lite. A interfonia SIP exige um degrau Pro.
           </p>
           <Link to="/admin/capacity" className={`${SECONDARY} inline-block`}>

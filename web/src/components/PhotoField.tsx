@@ -138,7 +138,7 @@ export function PhotoField({
 
   return (
     <div>
-      <span className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">
+      <span className="block text-xs font-semibold uppercase tracking-wider text-ink mb-1">
         Foto de Rosto
       </span>
       <div className="flex items-center gap-3">
@@ -155,12 +155,12 @@ export function PhotoField({
           <img
             src={stagedPreviewUrl}
             alt={`Prévia da foto de ${name || 'novo usuário'}`}
-            className="h-10 w-10 rounded-full object-cover border border-slate-700"
+            className="h-10 w-10 rounded-full object-cover border border-line"
           />
         )}
         <label
           htmlFor={inputId}
-          className="cursor-pointer rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-800 transition-colors"
+          className="cursor-pointer rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-2 transition-colors"
         >
           {uploadingPhoto ? 'Enviando...' : 'Selecionar Foto'}
         </label>
@@ -176,13 +176,13 @@ export function PhotoField({
           type="button"
           onClick={handleRemovePhoto}
           disabled={!canRemove || removingPhoto}
-          className="text-xs font-semibold text-rose-400 hover:text-rose-300 px-2.5 py-1 rounded border border-rose-500/30 hover:bg-rose-500/10 transition-colors disabled:opacity-40 disabled:hover:bg-transparent"
+          className="text-xs font-semibold text-danger hover:text-danger-hover px-2.5 py-1 rounded border border-danger-line hover:bg-danger-soft transition-colors disabled:opacity-40 disabled:hover:bg-transparent"
         >
           {removingPhoto ? 'Removendo...' : 'Remover Foto'}
         </button>
       </div>
       {photoError && (
-        <div className="mt-2 rounded-lg bg-rose-500/10 border border-rose-500/20 p-3 text-xs text-rose-400">
+        <div className="mt-2 rounded-lg bg-danger-soft border border-danger-line p-3 text-xs text-danger">
           {photoError}
         </div>
       )}

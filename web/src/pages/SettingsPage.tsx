@@ -20,16 +20,16 @@ interface Feedback {
 }
 
 const INPUT =
-  'w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500';
+  'w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-ink focus:border-focus focus:outline-none focus:ring-1 focus:ring-focus';
 const PRIMARY =
-  'rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50 cursor-pointer';
+  'rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-50 cursor-pointer';
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <label className="block">
-      <span className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">{label}</span>
+      <span className="block text-xs font-semibold uppercase tracking-wider text-muted mb-1">{label}</span>
       {children}
-      {hint && <span className="block text-xs text-slate-500 mt-1">{hint}</span>}
+      {hint && <span className="block text-xs text-muted mt-1">{hint}</span>}
     </label>
   );
 }
@@ -49,11 +49,11 @@ function Card({ title, description, feedback, onSubmit, extra, submitLabel = 'Sa
     <form
       aria-label={title}
       onSubmit={onSubmit}
-      className="rounded-xl border border-slate-800 bg-slate-900 p-5 shadow-sm space-y-4"
+      className="rounded-xl border border-line bg-surface p-5 space-y-4"
     >
       <div>
-        <h3 className="text-base font-semibold text-white">{title}</h3>
-        <p className="text-sm text-slate-400 mt-1">{description}</p>
+        <h3 className="text-base font-semibold text-ink">{title}</h3>
+        <p className="text-sm text-muted mt-1">{description}</p>
       </div>
       {children}
       <div className="flex flex-wrap items-center gap-3">
@@ -63,7 +63,7 @@ function Card({ title, description, feedback, onSubmit, extra, submitLabel = 'Sa
         {extra}
       </div>
       {feedback && (
-        <div role="status" className={`text-sm ${feedback.ok ? 'text-emerald-400' : 'text-rose-400'}`}>
+        <div role="status" className={`text-sm ${feedback.ok ? 'text-success' : 'text-danger'}`}>
           {feedback.text}
         </div>
       )}
@@ -248,18 +248,18 @@ export function SettingsPage() {
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       <div>
-        <h2 className="text-2xl font-bold tracking-tight text-white">Configurações</h2>
-        <p className="text-sm text-slate-400 mt-1">Para onde a leitora se conecta</p>
+        <h2 className="text-2xl font-bold tracking-tight text-ink">Configurações</h2>
+        <p className="text-sm text-muted mt-1">Para onde a leitora se conecta</p>
       </div>
 
       {loadError && (
-        <div className="rounded-lg bg-rose-500/10 border border-rose-500/20 p-4 text-sm text-rose-400">
+        <div className="rounded-lg bg-danger-soft border border-danger-line p-4 text-sm text-danger">
           {loadError}
         </div>
       )}
 
       {loading ? (
-        <div className="p-8 text-center text-sm text-slate-400">Carregando...</div>
+        <div className="p-8 text-center text-sm text-muted">Carregando...</div>
       ) : (
         <>
           <Card
@@ -271,7 +271,7 @@ export function SettingsPage() {
               <button
                 type="button"
                 onClick={testPush}
-                className="rounded-lg border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
+                className="rounded-lg border border-line px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-2 cursor-pointer"
               >
                 Salvar e consultar agora
               </button>
@@ -300,7 +300,7 @@ export function SettingsPage() {
               <button
                 type="button"
                 onClick={testMonitor}
-                className="rounded-lg border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
+                className="rounded-lg border border-line px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-2 cursor-pointer"
               >
                 Enviar evento de teste
               </button>

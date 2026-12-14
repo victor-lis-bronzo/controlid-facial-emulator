@@ -93,11 +93,11 @@ function DeviceSummary() {
 
   return (
     <div className="mb-6 space-y-4">
-      <div className="rounded-xl border border-slate-800 bg-slate-900 p-5 shadow-sm">
+      <div className="rounded-xl border border-line bg-surface p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-base font-semibold text-white">{info.model}</h3>
-            <p className="text-sm text-slate-400 mt-1">
+            <h3 className="text-base font-semibold text-ink">{info.model}</h3>
+            <p className="text-sm text-muted mt-1">
               Linha {info.line} · firmware {info.version}
             </p>
           </div>
@@ -105,43 +105,43 @@ function DeviceSummary() {
         </div>
         <dl className="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
           <div>
-            <dt className="text-xs font-semibold uppercase tracking-wider text-slate-400">Serial</dt>
-            <dd className="font-mono text-xs text-slate-200 mt-1">{info.serial}</dd>
+            <dt className="text-xs font-semibold uppercase tracking-wider text-muted">Serial</dt>
+            <dd className="font-mono text-xs text-ink mt-1">{info.serial}</dd>
           </div>
           <div>
-            <dt className="text-xs font-semibold uppercase tracking-wider text-slate-400">Device ID</dt>
-            <dd className="font-mono text-xs text-slate-200 mt-1">{info.deviceId}</dd>
+            <dt className="text-xs font-semibold uppercase tracking-wider text-muted">Device ID</dt>
+            <dd className="font-mono text-xs text-ink mt-1">{info.deviceId}</dd>
           </div>
           <div>
-            <dt className="text-xs font-semibold uppercase tracking-wider text-slate-400">Endereço</dt>
-            <dd className="font-mono text-xs text-slate-200 mt-1">{info.ip}</dd>
+            <dt className="text-xs font-semibold uppercase tracking-wider text-muted">Endereço</dt>
+            <dd className="font-mono text-xs text-ink mt-1">{info.ip}</dd>
           </div>
           <div>
-            <dt className="text-xs font-semibold uppercase tracking-wider text-slate-400">Licença</dt>
-            <dd className="text-slate-200 mt-1">{licenseLabel(info)}</dd>
+            <dt className="text-xs font-semibold uppercase tracking-wider text-muted">Licença</dt>
+            <dd className="text-ink mt-1">{licenseLabel(info)}</dd>
           </div>
         </dl>
       </div>
 
       <div className="grid md:grid-cols-3 gap-4">
-        <div className="md:col-span-2 rounded-xl border border-slate-800 bg-slate-900 p-5 shadow-sm space-y-3">
+        <div className="md:col-span-2 rounded-xl border border-line bg-surface p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-300">Capacidade de faces</h3>
-            <Link to="/admin/capacity" className="text-xs font-semibold text-sky-400 hover:text-sky-300">
+            <h3 className="text-sm font-semibold uppercase tracking-wider text-ink">Capacidade de faces</h3>
+            <Link to="/admin/capacity" className="text-xs font-semibold text-link hover:text-link-hover">
               Gerenciar licença
             </Link>
           </div>
           <Meter used={used ?? 0} max={info.maxFaces} label="Uso de faces" />
-          <p className="text-sm text-slate-300">
+          <p className="text-sm text-ink">
             {used === null ? '—' : fmt(used)} de {fmt(info.maxFaces)} faces cadastradas · licença {licenseLabel(info)}
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-800 bg-slate-900 p-5 shadow-sm space-y-2">
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-300">Integração</h3>
-          <p className="text-sm text-slate-200">{modes}</p>
-          <p className="text-xs text-slate-400">Online {integration?.online ? 'ligado' : 'desligado'}</p>
-          <Link to="/admin/settings" className="text-xs font-semibold text-sky-400 hover:text-sky-300">
+        <div className="rounded-xl border border-line bg-surface p-5 space-y-2">
+          <h3 className="text-sm font-semibold uppercase tracking-wider text-ink">Integração</h3>
+          <p className="text-sm text-ink">{modes}</p>
+          <p className="text-xs text-muted">Online {integration?.online ? 'ligado' : 'desligado'}</p>
+          <Link to="/admin/settings" className="text-xs font-semibold text-link hover:text-link-hover">
             Configurações
           </Link>
         </div>
@@ -216,14 +216,14 @@ export function DashboardPage() {
   return (
     <div className="max-w-6xl mx-auto">
       <div className="mb-6">
-        <h2 aria-label="Dashboard" className="text-2xl font-bold tracking-tight text-white">
+        <h2 aria-label="Dashboard" className="text-2xl font-bold tracking-tight text-ink">
           Início
         </h2>
-        <p className="text-sm text-slate-400 mt-1">Visão geral da leitora</p>
+        <p className="text-sm text-muted mt-1">Visão geral da leitora</p>
       </div>
 
       {error && (
-        <div className="mb-6 rounded-lg bg-rose-500/10 border border-rose-500/20 p-4 text-sm text-rose-400">
+        <div className="mb-6 rounded-lg bg-danger-soft border border-danger-line p-4 text-sm text-danger">
           {error}
         </div>
       )}
@@ -231,7 +231,7 @@ export function DashboardPage() {
       <DeviceSummary />
 
       {loading ? (
-        <div className="p-8 text-center text-sm text-slate-400">Carregando...</div>
+        <div className="p-8 text-center text-sm text-muted">Carregando...</div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
           {COUNT_CARDS.map((card) => (
@@ -239,38 +239,38 @@ export function DashboardPage() {
               key={card.key}
               type="button"
               onClick={() => navigate(card.path)}
-              className="text-left rounded-xl border border-slate-800 bg-slate-900 p-4 shadow-sm hover:bg-slate-800/60 hover:border-sky-500/40 transition-colors cursor-pointer"
+              className="text-left rounded-xl border border-line bg-surface p-4 hover:bg-surface-2 hover:border-primary transition-colors cursor-pointer"
             >
-              <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted">
                 {card.label}
               </div>
-              <div className="mt-1 text-2xl font-bold text-white">{counts?.[card.key] ?? 0}</div>
+              <div className="mt-1 text-2xl font-bold text-ink">{counts?.[card.key] ?? 0}</div>
             </button>
           ))}
 
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 shadow-sm">
-            <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          <div className="rounded-xl border border-line bg-surface p-4">
+            <div className="text-xs font-semibold uppercase tracking-wider text-muted">
               Logs de Acesso
             </div>
-            <div className="mt-1 text-2xl font-bold text-white">{counts?.accessLogsTotal ?? 0}</div>
+            <div className="mt-1 text-2xl font-bold text-ink">{counts?.accessLogsTotal ?? 0}</div>
           </div>
         </div>
       )}
 
       {!loading && (
         <div className="mt-8">
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-300 mb-3">
+          <h3 className="text-sm font-semibold uppercase tracking-wider text-ink mb-3">
             Atividade Recente
           </h3>
-          <div className="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-sm">
+          <div className="rounded-xl border border-line bg-surface overflow-hidden">
             {recentLogs.length === 0 ? (
-              <div className="p-8 text-center text-sm text-slate-400">
+              <div className="p-8 text-center text-sm text-muted">
                 Nenhum log de acesso registrado no momento.
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="border-b border-slate-800 bg-slate-900/50 text-xs uppercase tracking-wider text-slate-400">
+                  <thead className="border-b border-line bg-surface text-xs uppercase tracking-wider text-muted">
                     <tr>
                       <th className="px-6 py-3.5 font-semibold">Quando</th>
                       <th className="px-6 py-3.5 font-semibold">Evento</th>
@@ -278,15 +278,15 @@ export function DashboardPage() {
                       <th className="px-6 py-3.5 font-semibold">Portal</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/60">
+                  <tbody className="divide-y divide-line">
                     {recentLogs.map((log) => (
                       <tr key={log.id}>
-                        <td className="px-6 py-4 text-slate-300">{formatLogTime(log.time)}</td>
-                        <td className="px-6 py-4 text-white">
+                        <td className="px-6 py-4 text-ink">{formatLogTime(log.time)}</td>
+                        <td className="px-6 py-4 text-ink">
                           {EVENT_LABELS[log.event] ?? log.event}
                         </td>
-                        <td className="px-6 py-4 font-mono text-xs text-slate-400">{log.user_id}</td>
-                        <td className="px-6 py-4 font-mono text-xs text-slate-400">{log.portal_id}</td>
+                        <td className="px-6 py-4 font-mono text-xs text-muted">{log.user_id}</td>
+                        <td className="px-6 py-4 font-mono text-xs text-muted">{log.portal_id}</td>
                       </tr>
                     ))}
                   </tbody>

@@ -388,63 +388,63 @@ export function AccessRulesPage() {
     <div className="max-w-6xl mx-auto">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
         <div>
-          <h2 aria-label="Access Rules" className="text-2xl font-bold tracking-tight text-white">
+          <h2 aria-label="Access Rules" className="text-2xl font-bold tracking-tight text-ink">
             Regras de Acesso
           </h2>
-          <p className="text-sm text-slate-400 mt-1">
+          <p className="text-sm text-muted mt-1">
             Configure regras de acesso combinando grupos, horários e portais
           </p>
         </div>
 
         <button
           onClick={() => setShowModal(true)}
-          className="inline-flex items-center justify-center rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-sky-400 transition-colors"
+          className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-on-primary hover:bg-primary-hover transition-colors"
         >
           Nova Regra
         </button>
       </div>
 
       {error && (
-        <div className="mb-6 rounded-lg bg-rose-500/10 border border-rose-500/20 p-4 text-sm text-rose-400">
+        <div className="mb-6 rounded-lg bg-danger-soft border border-danger-line p-4 text-sm text-danger">
           {error}
         </div>
       )}
 
       {/* Access rule table */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden shadow-sm">
+      <div className="rounded-xl border border-line bg-surface overflow-hidden">
         {loading ? (
-          <div className="p-8 text-center text-sm text-slate-400">Carregando regras de acesso...</div>
+          <div className="p-8 text-center text-sm text-muted">Carregando regras de acesso...</div>
         ) : accessRules.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-400">
+          <div className="p-8 text-center text-sm text-muted">
             Nenhuma regra de acesso cadastrada no momento.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-800 bg-slate-900/50 text-xs uppercase tracking-wider text-slate-400">
+              <thead className="border-b border-line bg-surface text-xs uppercase tracking-wider text-muted">
                 <tr>
                   <th className="px-6 py-3.5 font-semibold">ID</th>
                   <th className="px-6 py-3.5 font-semibold">Nome</th>
                   <th className="px-6 py-3.5 font-semibold text-right">Ações</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-line">
                 {accessRules.map((accessRule) => (
-                  <tr key={accessRule.id} className="hover:bg-slate-800/40 transition-colors">
-                    <td className="px-6 py-4 font-mono text-xs text-slate-500">{accessRule.id}</td>
-                    <td className="px-6 py-4 font-medium text-white">{accessRule.name}</td>
+                  <tr key={accessRule.id} className="hover:bg-surface-2 transition-colors">
+                    <td className="px-6 py-4 font-mono text-xs text-muted">{accessRule.id}</td>
+                    <td className="px-6 py-4 font-medium text-ink">{accessRule.name}</td>
                     <td className="px-6 py-4 text-right space-x-2">
                       <button
                         onClick={() => handleOpenEdit(accessRule)}
                         aria-label={`Editar ${accessRule.name}`}
-                        className="text-xs font-semibold text-sky-400 hover:text-sky-300 px-2.5 py-1 rounded border border-sky-500/30 hover:bg-sky-500/10 transition-colors"
+                        className="text-xs font-semibold text-link hover:text-link-hover px-2.5 py-1 rounded border border-line hover:bg-surface-2 transition-colors"
                       >
                         Editar
                       </button>
                       <button
                         onClick={() => setDeletingAccessRule(accessRule)}
                         aria-label={`Excluir ${accessRule.name}`}
-                        className="text-xs font-semibold text-rose-400 hover:text-rose-300 px-2.5 py-1 rounded border border-rose-500/30 hover:bg-rose-500/10 transition-colors"
+                        className="text-xs font-semibold text-danger hover:text-danger-hover px-2.5 py-1 rounded border border-danger-line hover:bg-danger-soft transition-colors"
                       >
                         Excluir
                       </button>
@@ -459,13 +459,13 @@ export function AccessRulesPage() {
 
       {/* Modal create access rule */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
-            <div className="flex items-center justify-between mb-4 border-b border-slate-800 pb-3">
-              <h3 className="text-lg font-bold text-white">Cadastrar Regra de Acesso</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-md rounded-xl border border-line bg-surface p-6">
+            <div className="flex items-center justify-between mb-4 border-b border-line pb-3">
+              <h3 className="text-lg font-bold text-ink">Cadastrar Regra de Acesso</h3>
               <button
                 onClick={closeCreateModal}
-                className="text-slate-400 hover:text-white text-sm"
+                className="text-muted hover:text-ink text-sm"
               >
                 ✕
               </button>
@@ -475,7 +475,7 @@ export function AccessRulesPage() {
               <div>
                 <label
                   htmlFor="accessRuleName"
-                  className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1"
+                  className="block text-xs font-semibold uppercase tracking-wider text-ink mb-1"
                 >
                   Nome
                 </label>
@@ -486,7 +486,7 @@ export function AccessRulesPage() {
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   required
                   placeholder="Ex: Acesso Administrativo"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                  className="w-full rounded-lg border border-line bg-surface-2 px-3.5 py-2 text-sm text-ink placeholder-muted focus:border-focus focus:outline-none focus:ring-1 focus:ring-focus"
                 />
               </div>
 
@@ -494,14 +494,14 @@ export function AccessRulesPage() {
                 <button
                   type="button"
                   onClick={closeCreateModal}
-                  className="rounded-lg border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-300 hover:bg-slate-800 transition-colors"
+                  className="rounded-lg border border-line px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-2 transition-colors"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-400 disabled:opacity-50 transition-colors"
+                  className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-50 transition-colors"
                 >
                   {submitting ? 'Salvando...' : 'Salvar'}
                 </button>
@@ -513,11 +513,11 @@ export function AccessRulesPage() {
 
       {/* Modal edit access rule */}
       {editingAccessRule && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-2xl rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
-            <div className="flex items-center justify-between mb-4 border-b border-slate-800 pb-3">
-              <h3 className="text-lg font-bold text-white">Editar Regra de Acesso</h3>
-              <button onClick={closeEditModal} className="text-slate-400 hover:text-white text-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-2xl rounded-xl border border-line bg-surface p-6">
+            <div className="flex items-center justify-between mb-4 border-b border-line pb-3">
+              <h3 className="text-lg font-bold text-ink">Editar Regra de Acesso</h3>
+              <button onClick={closeEditModal} className="text-muted hover:text-ink text-sm">
                 ✕
               </button>
             </div>
@@ -526,7 +526,7 @@ export function AccessRulesPage() {
               <div>
                 <label
                   htmlFor="editAccessRuleName"
-                  className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1"
+                  className="block text-xs font-semibold uppercase tracking-wider text-ink mb-1"
                 >
                   Nome
                 </label>
@@ -537,32 +537,32 @@ export function AccessRulesPage() {
                   onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
                   required
                   placeholder="Ex: Acesso Administrativo"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                  className="w-full rounded-lg border border-line bg-surface-2 px-3.5 py-2 text-sm text-ink placeholder-muted focus:border-focus focus:outline-none focus:ring-1 focus:ring-focus"
                 />
               </div>
 
               {loadingAssociations ? (
-                <p className="text-xs text-slate-400 p-2">Carregando associações...</p>
+                <p className="text-xs text-muted p-2">Carregando associações...</p>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
-                    <span className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">
+                    <span className="block text-xs font-semibold uppercase tracking-wider text-ink mb-1">
                       Grupos
                     </span>
                     {allGroups.length === 0 ? (
-                      <p className="text-xs text-slate-400 p-2">Nenhum grupo cadastrado.</p>
+                      <p className="text-xs text-muted p-2">Nenhum grupo cadastrado.</p>
                     ) : (
-                      <div className="max-h-48 overflow-y-auto rounded-lg border border-slate-700 bg-slate-800 p-2 space-y-1">
+                      <div className="max-h-48 overflow-y-auto rounded-lg border border-line bg-surface-2 p-2 space-y-1">
                         {allGroups.map((group) => (
                           <label
                             key={group.id}
-                            className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-slate-700/50 text-sm text-slate-200 cursor-pointer"
+                            className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-surface-2 text-sm text-ink cursor-pointer"
                           >
                             <input
                               type="checkbox"
                               checked={checkedGroupIds.has(group.id)}
                               onChange={() => toggleGroup(group.id)}
-                              className="rounded border-slate-600 bg-slate-900 text-sky-500 focus:ring-sky-500"
+                              className="rounded border-line bg-surface text-link focus:ring-focus"
                             />
                             {group.name}
                           </label>
@@ -572,23 +572,23 @@ export function AccessRulesPage() {
                   </div>
 
                   <div>
-                    <span className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">
+                    <span className="block text-xs font-semibold uppercase tracking-wider text-ink mb-1">
                       Horários
                     </span>
                     {allTimeZones.length === 0 ? (
-                      <p className="text-xs text-slate-400 p-2">Nenhum horário cadastrado.</p>
+                      <p className="text-xs text-muted p-2">Nenhum horário cadastrado.</p>
                     ) : (
-                      <div className="max-h-48 overflow-y-auto rounded-lg border border-slate-700 bg-slate-800 p-2 space-y-1">
+                      <div className="max-h-48 overflow-y-auto rounded-lg border border-line bg-surface-2 p-2 space-y-1">
                         {allTimeZones.map((timeZone) => (
                           <label
                             key={timeZone.id}
-                            className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-slate-700/50 text-sm text-slate-200 cursor-pointer"
+                            className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-surface-2 text-sm text-ink cursor-pointer"
                           >
                             <input
                               type="checkbox"
                               checked={checkedTimeZoneIds.has(timeZone.id)}
                               onChange={() => toggleTimeZone(timeZone.id)}
-                              className="rounded border-slate-600 bg-slate-900 text-sky-500 focus:ring-sky-500"
+                              className="rounded border-line bg-surface text-link focus:ring-focus"
                             />
                             {timeZone.name}
                           </label>
@@ -598,23 +598,23 @@ export function AccessRulesPage() {
                   </div>
 
                   <div>
-                    <span className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">
+                    <span className="block text-xs font-semibold uppercase tracking-wider text-ink mb-1">
                       Portais
                     </span>
                     {allPortals.length === 0 ? (
-                      <p className="text-xs text-slate-400 p-2">Nenhum portal cadastrado.</p>
+                      <p className="text-xs text-muted p-2">Nenhum portal cadastrado.</p>
                     ) : (
-                      <div className="max-h-48 overflow-y-auto rounded-lg border border-slate-700 bg-slate-800 p-2 space-y-1">
+                      <div className="max-h-48 overflow-y-auto rounded-lg border border-line bg-surface-2 p-2 space-y-1">
                         {allPortals.map((portal) => (
                           <label
                             key={portal.id}
-                            className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-slate-700/50 text-sm text-slate-200 cursor-pointer"
+                            className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-surface-2 text-sm text-ink cursor-pointer"
                           >
                             <input
                               type="checkbox"
                               checked={checkedPortalIds.has(portal.id)}
                               onChange={() => togglePortal(portal.id)}
-                              className="rounded border-slate-600 bg-slate-900 text-sky-500 focus:ring-sky-500"
+                              className="rounded border-line bg-surface text-link focus:ring-focus"
                             />
                             {portal.name}
                           </label>
@@ -629,14 +629,14 @@ export function AccessRulesPage() {
                 <button
                   type="button"
                   onClick={closeEditModal}
-                  className="rounded-lg border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-300 hover:bg-slate-800 transition-colors"
+                  className="rounded-lg border border-line px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-2 transition-colors"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={submittingEdit}
-                  className="rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-400 disabled:opacity-50 transition-colors"
+                  className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-50 transition-colors"
                 >
                   {submittingEdit ? 'Salvando...' : 'Salvar Alterações'}
                 </button>
@@ -648,24 +648,24 @@ export function AccessRulesPage() {
 
       {/* Modal confirm delete access rule */}
       {deletingAccessRule && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
-            <div className="flex items-center justify-between mb-4 border-b border-slate-800 pb-3">
-              <h3 className="text-lg font-bold text-white">Confirmar Exclusão</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-md rounded-xl border border-line bg-surface p-6">
+            <div className="flex items-center justify-between mb-4 border-b border-line pb-3">
+              <h3 className="text-lg font-bold text-ink">Confirmar Exclusão</h3>
               <button
                 onClick={() => setDeletingAccessRule(null)}
-                className="text-slate-400 hover:text-white text-sm"
+                className="text-muted hover:text-ink text-sm"
               >
                 ✕
               </button>
             </div>
 
             <div className="space-y-4">
-              <p className="text-sm text-slate-300">
+              <p className="text-sm text-ink">
                 Tem certeza que deseja remover a regra de acesso{' '}
-                <span className="font-semibold text-white">{deletingAccessRule.name}</span>?
+                <span className="font-semibold text-ink">{deletingAccessRule.name}</span>?
               </p>
-              <p className="text-xs text-rose-400 bg-rose-500/10 p-3 rounded-lg border border-rose-500/20">
+              <p className="text-xs text-danger bg-danger-soft p-3 rounded-lg border border-danger-line">
                 Esta ação removerá permanentemente a regra e suas associações de grupos, horários
                 e portais.
               </p>
@@ -674,7 +674,7 @@ export function AccessRulesPage() {
                 <button
                   type="button"
                   onClick={() => setDeletingAccessRule(null)}
-                  className="rounded-lg border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-300 hover:bg-slate-800 transition-colors"
+                  className="rounded-lg border border-line px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-2 transition-colors"
                 >
                   Cancelar
                 </button>
@@ -682,7 +682,7 @@ export function AccessRulesPage() {
                   type="button"
                   onClick={handleDeleteAccessRule}
                   disabled={submittingDelete}
-                  className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-500 disabled:opacity-50 transition-colors"
+                  className="rounded-lg bg-danger px-4 py-2 text-sm font-semibold text-on-primary hover:bg-danger-hover disabled:opacity-50 transition-colors"
                 >
                   {submittingDelete ? 'Excluindo...' : 'Confirmar Exclusão'}
                 </button>
