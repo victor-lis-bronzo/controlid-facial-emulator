@@ -292,7 +292,7 @@ describe('report_generate.fcgi', () => {
     expect(res.text).toBe('N;Name;Reg;Kind\r\n10;Alice,;00100;X\r\n15;Bob...;00200;X\r\n');
   });
 
-  it('applies where (arrays as IN, other objects ignored), limit and date formatting', async () => {
+  it('applies where (arrays as IN, empty entries of other objects ignored), limit and date formatting', async () => {
     const { h, token } = await boot();
     await seedUsers(h);
     const t = Date.UTC(2026, 4, 20, 13, 45, 0) / 1000;
@@ -311,7 +311,43 @@ describe('report_generate.fcgi', () => {
       limit: 10,
     });
     expect(res.status).toBe(200);
-    expect(res.text).toBe('20/05/2026 13:45,\n');
+    expect(res.text).toBe('20/05/2026 13:45,Alice, "A"\n');
+  });
+
+  it('reads columns, constraints and ordering of a linked object (#194)', async () => {
+    const { h, token } = await boot();
+    await seedUsers(h);
+    await h.container.objectStore.create('access_logs', [
+      { time: '100', event: '7', device_id: '1', user_id: '2' },
+      { time: '200', event: '7', device_id: '1', user_id: '1' },
+      { time: '300', event: '6', device_id: '1', user_id: '9' },
+    ]);
+    const columns = [
+      { type: 'object_field', object: 'access_logs', field: 'time' },
+      { type: 'object_field', object: 'users', field: 'name' },
+    ];
+    const all = await call(h, token, 'POST', '/report_generate.fcgi', {
+      object: 'access_logs',
+      columns,
+      order: [{ object: 'users', field: 'registration' }, 'time'],
+    });
+    expect(all.text).toBe('300,\n200,Alice, "A"\n100,Bob\n');
+    const bob = await call(h, token, 'POST', '/report_generate.fcgi', {
+      object: 'access_logs',
+      columns,
+      where: { access_logs: {}, users: { name: 'Bob' } },
+      join: 'INNER',
+    });
+    expect(bob.text).toBe('100,Bob\n');
+  });
+
+  it('answers 400 for a column of an object no field links', async () => {
+    const { h, token } = await boot();
+    const res = await call(h, token, 'POST', '/report_generate.fcgi', {
+      object: 'users',
+      columns: [{ type: 'object_field', object: 'time_zones', field: 'name' }],
+    });
+    expect(res.status).toBe(400);
   });
 
   it('with no columns, reports every column of the object; 400 on a bad request', async () => {
