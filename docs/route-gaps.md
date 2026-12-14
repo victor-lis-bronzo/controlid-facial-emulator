@@ -127,4 +127,6 @@ Implemented as the facial-reader rework (#170-#179): firmware lines, capacity ti
 Monitor `secbox`, Online audit, SIP, spoken messages, kiosk icons, streaming, network and Wi-Fi, and the
 conformance suite.
 
-Still documented but not implemented (Route Gaps): the push-delivery variant of the exports.
+No Route Gaps are left. The push-delivery variant of the exports that this list used to carry is not
+in the official documentation (checked 2026-12-14), so it is a Documented Divergence, see
+[DIVERGENCES.md](DIVERGENCES.md).
