@@ -122,7 +122,8 @@ export interface DoorNotification {
  * `access_event_id` only when `monitor.inform_access_event_id` is 1.
  */
 export interface SecBoxNotification {
-  secbox: { id: number; open: boolean };
+  /** `id` is a `bigint` beyond 2^53-1; it is written as a JSON number. */
+  secbox: { id: number | bigint; open: boolean };
   event: { type: 1 | 2 | 3; name: 'OPEN' | 'CLOSE' | 'GIVE UP'; time: number; uuid: string };
   access_event_id?: number;
   device_id: number;

@@ -226,7 +226,7 @@ export class MonitorNotifier {
    * `secbox`: a SecBox relay (the iDFace door) opened or closed. `access_event_id` is added only
    * when `monitor.inform_access_event_id` is 1.
    */
-  secbox(id: number, open: boolean, accessEventId?: () => Promise<number | undefined>): void {
+  secbox(id: number | bigint, open: boolean, accessEventId?: () => Promise<number | undefined>): void {
     this.track(async (explicit) => {
       const eventId =
         accessEventId !== undefined && (await this.monitorFlag('inform_access_event_id')) ?

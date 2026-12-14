@@ -31,6 +31,7 @@
  * This service performs no Fastify/HTTP-framework work — it is pure dispatch.
  */
 import { request } from 'undici';
+import { stringifyJson } from '../shared/json.js';
 import type { ConfigService } from './config-service.js';
 import { redactBody } from './redaction.js';
 import type { InterceptionLogger } from './interception-logger.js';
@@ -190,7 +191,7 @@ export class PushEngine {
     payload: unknown,
   ): Promise<PushOutcome> {
     const target = await this.resolvePushTarget(endpoint);
-    const body = JSON.stringify(payload ?? null);
+    const body = stringifyJson(payload ?? null);
     // The interception log must not become a credential store (PIN / password).
     const logged = redactBody(target ?? endpoint, body);
 

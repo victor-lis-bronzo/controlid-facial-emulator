@@ -96,8 +96,28 @@ export interface DeviceHardwareDeps {
 
 interface ParsedAction {
   kind: 'door' | 'sec_box';
-  id: number;
+  id: SecBoxId;
   reason: number;
+}
+
+/**
+ * A SecBox hardware uid: a plain number while it is a safe integer, a `bigint` beyond 2^53-1
+ * (the docs show uids such as 122641794705017745, up to the int64 range).
+ */
+export type SecBoxId = number | bigint;
+
+const MAX_INT64 = 9223372036854775807n;
+
+/** Digits of a positive int64 as a {@link SecBoxId}; `undefined` when they are not one. */
+export function parseSecBoxId(text: string): SecBoxId | undefined {
+  if (!/^\d+$/.test(text)) {
+    return undefined;
+  }
+  const value = BigInt(text);
+  if (value < 1n || value > MAX_INT64) {
+    return undefined;
+  }
+  return value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(value) : value;
 }
 
 interface GpioDef {
@@ -190,7 +210,7 @@ export class DeviceHardware {
 
   private readonly relayUntil = new Map<number, number>();
   private readonly relayClosedAt = new Map<number, number>();
-  private readonly secBoxUntil = new Map<number, number>();
+  private readonly secBoxUntil = new Map<SecBoxId, number>();
   private readonly sensorOpen = new Map<number, boolean>();
   private readonly sensorSince = new Map<number, number>();
   private readonly gpioInput = new Map<number, number>();
@@ -329,25 +349,26 @@ export class DeviceHardware {
     return ids;
   }
 
-  private async secBoxRows(): Promise<{ id: number; row: Record<string, unknown> }[]> {
+  private async secBoxRows(): Promise<{ id: SecBoxId; row: Record<string, unknown> }[]> {
     const rows = await this.deps.objects.load('sec_boxs');
-    return rows
-      .map((row) => ({ id: Number(row.id), row }))
-      .filter(({ id, row }) => Number.isSafeInteger(id) && row.enabled !== '0' && row.enabled !== 'false');
+    return rows.flatMap((row) => {
+      const id = parseSecBoxId(String(row.id));
+      return id !== undefined && row.enabled !== '0' && row.enabled !== 'false' ? [{ id, row }] : [];
+    });
   }
 
   /**
    * The SecBox every device ships with (id 65793, the fixed hardware id) is usable
    * until the integrator creates or edits its row; a stored row (even a disabled one) wins.
    */
-  private async isImplicitSecBox(id: number): Promise<boolean> {
+  private async isImplicitSecBox(id: SecBoxId): Promise<boolean> {
     return id === DEFAULT_SEC_BOX_ID && (await this.deps.objects.load('sec_boxs', { id: String(id) })).length === 0;
   }
 
   /** `doors_state.fcgi`; `null` when the device has neither relays nor SecBoxes. */
   async doorsState(): Promise<{
     doors?: { id: number; open: boolean }[];
-    sec_boxes?: { id: number; open: boolean }[];
+    sec_boxes?: { id: SecBoxId; open: boolean }[];
   } | null> {
     await this.settle();
     const general = await this.deps.config.get('general');
@@ -412,7 +433,13 @@ export class DeviceHardware {
           break;
         }
         case 'sec_box': {
-          const id = requiredInt(params, 'id', 1, Number.MAX_SAFE_INTEGER);
+          if (params.id === undefined || params.id === '') {
+            throw new ValidationError("Missing required field: 'id'.", 'id');
+          }
+          const id = parseSecBoxId(params.id);
+          if (id === undefined) {
+            throw new ValidationError("Field 'id' must be a positive 64-bit integer.", 'id');
+          }
           if (!secBoxes.some((box) => box.id === id) && !(await this.isImplicitSecBox(id))) {
             throw new ValidationError(`SecBox ${String(id)} not found.`, 'id');
           }
@@ -432,7 +459,7 @@ export class DeviceHardware {
 
     for (const action of parsed) {
       if (action.kind === 'door') {
-        await this.openRelay(action.id, num(general, `relay${String(action.id)}_timeout`, 3000), general);
+        await this.openRelay(Number(action.id), num(general, `relay${String(action.id)}_timeout`, 3000), general);
       } else {
         const row = secBoxes.find((box) => box.id === action.id)?.row;
         const wasOpen = this.secBoxUntil.has(action.id);
@@ -946,7 +973,7 @@ export class DeviceHardware {
 
   // --- notifications ----------------------------------------------------------
 
-  private emitSecBox(id: number, open: boolean): void {
+  private emitSecBox(id: SecBoxId, open: boolean): void {
     this.deps.notifier.secbox(id, open, async () => {
       const { ids } = await this.deps.objects.create('access_events', [
         {
@@ -957,7 +984,7 @@ export class DeviceHardware {
           timestamp: String(Math.floor(this.deps.now() / 1000)),
         },
       ]);
-      return ids[0];
+      return ids[0] === undefined ? undefined : Number(ids[0]);
     });
   }
 
@@ -974,7 +1001,7 @@ export class DeviceHardware {
           timestamp: String(Math.floor(this.deps.now() / 1000)),
         },
       ]);
-      return ids[0];
+      return ids[0] === undefined ? undefined : Number(ids[0]);
     });
   }
 }

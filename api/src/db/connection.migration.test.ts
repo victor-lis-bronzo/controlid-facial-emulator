@@ -87,3 +87,33 @@ describe('persistent database created by an older version', () => {
     db.$client.close();
   });
 });
+
+describe('sec_boxs from an older release (#198)', () => {
+  it('turns the INTEGER id into TEXT, keeping every row and column', async () => {
+    const old = join(dir, 'secbox.db');
+    const legacy = new Database(old);
+    legacy.exec(`
+      CREATE TABLE sec_boxs (id INTEGER PRIMARY KEY, version TEXT, name TEXT, enabled TEXT,
+        relay_timeout TEXT, door_sensor_enabled TEXT, door_sensor_idle TEXT, auto_close_enabled TEXT);
+      INSERT INTO sec_boxs (id, name, enabled, relay_timeout) VALUES
+        (65793, 'Default', '1', '3000'), (122641794705017745, 'Big', '1', '500');
+    `);
+    legacy.close();
+
+    const db = createDb({ mode: 'persistent', filePath: old });
+    const store = new ObjectStore(db);
+    expect(await store.load('sec_boxs', {}, { order: ['id'] })).toEqual([
+      expect.objectContaining({ id: '65793', name: 'Default', relay_timeout: '3000' }),
+      expect.objectContaining({ id: '122641794705017745', name: 'Big', relay_timeout: '500' }),
+    ]);
+    expect(
+      (db.$client.prepare("SELECT type FROM pragma_table_info('sec_boxs') WHERE name = 'id'").get() as { type: string }).type,
+    ).toBe('TEXT');
+    db.$client.close();
+
+    // Opening it again changes nothing.
+    const again = createDb({ mode: 'persistent', filePath: old });
+    expect(await new ObjectStore(again).load('sec_boxs')).toHaveLength(2);
+    again.$client.close();
+  });
+});

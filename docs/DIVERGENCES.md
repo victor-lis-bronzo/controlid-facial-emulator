@@ -198,9 +198,12 @@ is called out here so you can distinguish emulated behavior from the reference:
     to open the door) work on a fresh emulator without creating the `sec_boxs` row (3000 ms
     open time). A stored row with that id, even a disabled one, takes over. The docs do not say
     whether the physical device ships the row, so `load_objects sec_boxs` still starts empty.
-  - **SecBox ids above 2^53-1 are not supported.** The official examples show ids such as
-    `122641794705017745`, which a JSON number cannot represent exactly; the emulator only
-    accepts ids up to 9007199254740991 in `execute_actions` and reports them as plain numbers.
+  - **SecBox ids above 2^53-1.** The official examples show ids such as `122641794705017745`.
+    `sec_boxs.id` is stored as text (older databases are migrated in place), `execute_actions`
+    reads `id=<digits>` up to the int64 range, and `doors_state`, `io_state` and the `secbox`
+    Monitor notification write the id as an exact JSON number. A client that parses JSON numbers
+    as doubles still rounds it on its side. A `sec_boxs` created without `id` gets the next
+    number after the highest one.
   - **`doors_state`.** Lists enabled relays as `doors` and enabled `sec_boxs` rows as
     `sec_boxes`; `open` follows the door sensor when `door_sensorN_enabled`, else the relay.
     With neither, it fails with the documented `{"error":"Fail to retrieve doors states","code":1}`

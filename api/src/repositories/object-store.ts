@@ -148,7 +148,7 @@ export interface LoadOptions {
 /** Result of a {@link ObjectStore.create} call. */
 export interface CreateResult {
   /** The auto-incremented ids assigned to the inserted rows, in order. */
-  ids: number[];
+  ids: (number | bigint)[];
 }
 
 /** Result of a {@link ObjectStore.modify}/{@link ObjectStore.destroy} call. */
@@ -345,6 +345,11 @@ export class ObjectStore {
    * True when the documentation types the field as a number but it is stored as
    * TEXT (the wire format is stringified), so ordering/comparison must cast.
    */
+  /** SQL type to cast a documented-numeric TEXT column to: ids above 2^53 need an exact integer. */
+  private castType(object: string, wire: string): 'INTEGER' | 'REAL' {
+    return object === 'sec_boxs' && wire === 'id' ? 'INTEGER' : 'REAL';
+  }
+
   private needsCast(object: string, wire: string, col: ColumnDefinition): boolean {
     if (col.numeric || col.blob) {
       return false;
@@ -362,9 +367,14 @@ export class ObjectStore {
   ): SQL {
     const col = def.columns[cond.field];
     const expr = (): SQL | ColumnDefinition['column'] =>
-      this.needsCast(object, cond.field, col) ? sql`CAST(${col.column} AS REAL)` : col.column;
+      this.needsCast(object, cond.field, col) ?
+        sql`CAST(${col.column} AS ${sql.raw(this.castType(object, cond.field))})`
+      : col.column;
     const value = (): unknown => this.toColumnValue(col, cond.value);
     const numericCompare = (): unknown => {
+      if (this.castType(object, cond.field) === 'INTEGER' && /^-?\d+$/.test(String(cond.value))) {
+        return String(cond.value); // exact: SQLite applies the INTEGER affinity of the cast
+      }
       const n = typeof cond.value === 'number' ? cond.value : Number(cond.value);
       return this.needsCast(object, cond.field, col) && !Number.isNaN(n) ? n : value();
     };
@@ -547,10 +557,23 @@ export class ObjectStore {
     def: ObjectDefinition,
     object: string,
     value: Record<string, unknown>,
-  ): number {
+  ): number | bigint {
     const resolved = this.resolveColumns(def, value, 'value');
     this.checkRecord(object, value);
     const insertValues = this.toSchemaValues(object, resolved, value);
+    if (object === 'sec_boxs' && (value.id === undefined || value.id === null)) {
+      // A text key has no rowid alias to auto-assign: take the next free number.
+      // Read as bigint: a double would round an id above 2^53.
+      const max = this.db.$client
+        .prepare('SELECT MAX(CAST(id AS INTEGER)) AS m FROM sec_boxs')
+        .safeIntegers()
+        .get() as { m: bigint | null };
+      const next = (max.m ?? 0n) + 1n;
+      if (next > 9223372036854775807n) {
+        throw new ValidationError('No SecBox id left above the highest one.', 'id');
+      }
+      (insertValues as Record<string, unknown>).id = String(next);
+    }
     try {
       const result = this.db
         // Drizzle's generic insert type cannot be expressed over the dynamic
@@ -559,6 +582,11 @@ export class ObjectStore {
         .insert(def.table as any)
         .values(insertValues)
         .run();
+      if (object === 'sec_boxs') {
+        // The key is the hardware uid, not the rowid.
+        const id = BigInt(String((insertValues as Record<string, unknown>).id));
+        return id <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(id) : id;
+      }
       return Number(result.lastInsertRowid);
     } catch (error) {
       if (isConstraintError(error)) {
@@ -587,7 +615,7 @@ export class ObjectStore {
   }
 
   /** Wire records of the given ids, in chunks (SQLite caps the bound variables of one statement). */
-  private async recordsById(object: string, ids: number[]): Promise<Record<string, string>[]> {
+  private async recordsById(object: string, ids: (number | bigint)[]): Promise<Record<string, string>[]> {
     const records: Record<string, string>[] = [];
     for (let i = 0; i < ids.length; i += RECORD_CHUNK) {
       const rows = await this.load(object, { id: { IN: ids.slice(i, i + RECORD_CHUNK) } });
@@ -603,14 +631,16 @@ export class ObjectStore {
   private async report(
     object: string,
     type: string,
-    source: number[] | Record<string, string>[],
+    source: (number | bigint)[] | Record<string, string>[],
   ): Promise<void> {
     if (this.onChange === undefined || source.length === 0) {
       return;
     }
     try {
       const values =
-        typeof source[0] === 'number' ? await this.recordsById(object, source as number[]) : (source as Record<string, string>[]);
+        typeof source[0] === 'number' || typeof source[0] === 'bigint' ?
+          await this.recordsById(object, source as (number | bigint)[])
+        : (source as Record<string, string>[]);
       if (values.length > 0) {
         this.onChange(values.map((row) => ({ object, type, values: row })));
       }
@@ -711,7 +741,10 @@ export class ObjectStore {
     }
     for (const f of orderFields) {
       const col = def.columns[f];
-      const expr = this.needsCast(object, f, col) ? sql`CAST(${col.column} AS REAL)` : col.column;
+      const expr =
+        this.needsCast(object, f, col) ?
+          sql`CAST(${col.column} AS ${sql.raw(this.castType(object, f))})`
+        : col.column;
       orderBy.push(direction === 'asc' ? asc(expr) : desc(expr));
     }
     const groupBy = (options.group ?? []).map((g) => def.columns[fieldRef(g)].column);
@@ -1132,7 +1165,7 @@ export class ObjectStore {
       this.checkRecord(object, value);
     }
     const sqlite = this.db.$client;
-    const inserted: number[] = [];
+    const inserted: (number | bigint)[] = [];
     const updated: number[] = [];
     const changes = sqlite.transaction(() => {
       let count = 0;

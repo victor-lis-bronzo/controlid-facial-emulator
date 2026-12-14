@@ -9,7 +9,7 @@ import { buildTestApp, login, type TestApp } from '../test-helpers.js';
 let harness: TestApp | undefined;
 let token = '';
 let clock = 1_700_000_000_000;
-let pushed: { url: string; body: unknown }[] = [];
+let pushed: { url: string; body: unknown; raw: string }[] = [];
 
 afterEach(async () => {
   if (harness !== undefined) {
@@ -24,7 +24,7 @@ async function boot(): Promise<TestApp> {
   harness = await buildTestApp({
     now: () => clock,
     pushHttpPost: async (url, body) => {
-      pushed.push({ url, body: JSON.parse(body) as unknown });
+      pushed.push({ url, body: JSON.parse(body) as unknown, raw: body });
       return { statusCode: 200 };
     },
   });
@@ -706,5 +706,36 @@ describe('interception log', () => {
     await post('/message_to_screen.fcgi', { message: 'hi', timeout: 1 });
     const paths = (await h.container.logger.query()).map((r) => r.path);
     expect(paths).toEqual(expect.arrayContaining(['/buzzer_buzz.fcgi', '/message_to_screen.fcgi']));
+  });
+});
+
+describe('SecBox ids above 2^53-1 (#198)', () => {
+  const BIG = '122641794705017745';
+
+  it('opens a SecBox by its 64-bit uid and reports the exact number everywhere', async () => {
+    await boot();
+    await post('/set_configuration.fcgi', {
+      monitor: { hostname: '192.168.0.20', port: '8000', path: 'api/notifications' },
+    });
+    await post('/create_objects.fcgi', { object: 'sec_boxs', values: [{ id: BIG, name: 'Big', enabled: 1, relay_timeout: 1000 }] });
+    expect((await post('/execute_actions.fcgi', { actions: [{ action: 'sec_box', parameters: `id=${BIG}, reason=3` }] })).status).toBe(200);
+
+    expect((await post('/doors_state.fcgi')).raw).toContain(`"sec_boxes":[{"id":${BIG},"open":true}]`);
+    expect((await post('/io_state.fcgi')).raw).toContain(`"id":${BIG}`);
+    expect((await get('/api/hardware/state')).raw).toContain(`"id":${BIG}`);
+    const opened = pushed.find((p) => p.url.endsWith('/secbox'));
+    expect(opened?.raw).toContain(`"secbox":{"id":${BIG},"open":true}`);
+
+    clock += 1001;
+    expect((await post('/doors_state.fcgi')).raw).toContain(`"id":${BIG},"open":false`);
+    expect(pushed.filter((p) => p.url.endsWith('/secbox'))).toHaveLength(2);
+  });
+
+  it('refuses an unknown or malformed id with 400', async () => {
+    await boot();
+    for (const id of [BIG, '0', '-5', 'abc', '9223372036854775808']) {
+      const res = await post('/execute_actions.fcgi', { actions: [{ action: 'sec_box', parameters: `id=${id}` }] });
+      expect(res.status, id).toBe(400);
+    }
   });
 });

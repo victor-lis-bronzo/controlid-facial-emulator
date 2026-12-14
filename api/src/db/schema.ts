@@ -221,8 +221,9 @@ export const logTypes = sqliteTable('log_types', {
 // Per docs/route-gaps-field-reference.md the official `id` is a fixed
 // hardware constant (65793), not sequentially assigned — modeled without
 // AUTOINCREMENT so a specific value can be provided on create.
+// `id` is the 64-bit hardware uid (up to 2^63-1): kept as text so it never loses precision.
 export const secBoxs = sqliteTable('sec_boxs', {
-  id: integer('id').primaryKey(),
+  id: text('id').primaryKey(),
   version: text('version'),
   name: text('name'),
   enabled: text('enabled'),
