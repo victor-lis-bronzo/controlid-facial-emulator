@@ -4,6 +4,7 @@ import { PresentCredentialPanel } from './PresentCredentialPanel.tsx';
 import { HardwarePanel } from './HardwarePanel.tsx';
 import { EnrollmentPanel } from './EnrollmentPanel.tsx';
 import { CameraFacePanel } from './CameraFacePanel.tsx';
+import { MonitorEventsPanel } from './MonitorEventsPanel.tsx';
 
 interface IdentityRecord {
   id: number;
@@ -257,6 +258,8 @@ export function DebugConsolePage() {
       <EnrollmentPanel />
 
       <CameraFacePanel />
+
+      <MonitorEventsPanel />
 
       {/* Interception Log panel */}
       <div className="rounded-xl border border-line bg-surface overflow-hidden">
