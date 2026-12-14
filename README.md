@@ -847,8 +847,8 @@ API at `/admin`.
   targeting `main`. It installs the workspace and runs `lint`, `build`, and `test`; any lint
   error or failing test fails the run, and the job is capped at 15 minutes.
 - **CD** (`.github/workflows/cd.yml`) runs when a semantic-version tag `vMAJOR.MINOR.PATCH`
-  is pushed. It builds the Docker image and publishes it to Docker Hub under **two** tags —
-  the version with the leading `v` stripped (e.g. `v1.2.3` → `1.2.3`) and `latest` — then
+  is pushed. It builds the API and Web Docker images (`api.Dockerfile`, `web.Dockerfile`) and publishes them to Docker Hub as `controlid-emulator` with the tags
+  `api-<version>` / `api-latest` and `web-<version>` / `web-latest` (the version has the leading `v` stripped, e.g. `v1.2.3` → `1.2.3`) — then
   creates a GitHub release named with the tag whose notes are an auto-generated changelog of
   commits since the previous tag. A build or publish failure aborts the pipeline before the
   release is created. Non-matching tags do not trigger a build or publish.
