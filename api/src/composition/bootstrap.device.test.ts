@@ -97,3 +97,10 @@ describe('persisted device id (issue #145)', () => {
     expect(resolveConfig({}).pushStrictPeriod).toBe(false);
   });
 });
+
+describe('EMULATOR_SESSIONS_FOLLOW_DEVICE_CLOCK (#208)', () => {
+  it('is off by default and on with 1', () => {
+    expect(resolveConfig({}).sessionsFollowDeviceClock).toBe(false);
+    expect(resolveConfig({ EMULATOR_SESSIONS_FOLLOW_DEVICE_CLOCK: '1' }).sessionsFollowDeviceClock).toBe(true);
+  });
+});

@@ -22,6 +22,27 @@ describe('session lifetime vs the device clock (#167)', () => {
   });
 });
 
+describe('sessions that follow the device clock (#208)', () => {
+  it('expires the session when set_system_time moves the clock past the TTL', async () => {
+    h = await new DeviceHarness({ sessionsFollowDeviceClock: true }).boot();
+    const set = await h.post('/set_system_time.fcgi', {
+      day: 1, month: 1, year: 2031, hour: 12, minute: 0, second: 0,
+    });
+    expect(set.status).toBe(200);
+    expect((await h.post('/get_configuration.fcgi', { general: ['online'] })).status).toBe(401);
+  });
+
+  it('keeps it for a small move of the clock', async () => {
+    h = await new DeviceHarness({ sessionsFollowDeviceClock: true }).boot();
+    const now = new Date(h.clock + 60_000);
+    await h.post('/set_system_time.fcgi', {
+      day: now.getUTCDate(), month: now.getUTCMonth() + 1, year: now.getUTCFullYear(),
+      hour: now.getUTCHours(), minute: now.getUTCMinutes(), second: now.getUTCSeconds(),
+    });
+    expect((await h.post('/get_configuration.fcgi', { general: ['online'] })).status).toBe(200);
+  });
+});
+
 describe('remote_enroll auto capture (#168)', () => {
   it('completes a face enrollment by itself after the countdown', async () => {
     h = await new DeviceHarness().boot();

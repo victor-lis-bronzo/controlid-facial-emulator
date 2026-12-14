@@ -92,6 +92,8 @@ export interface ResolvedConfig {
    * even right after a command ran (issue #146). Off by default.
    */
   pushStrictPeriod?: boolean;
+  /** `EMULATOR_SESSIONS_FOLLOW_DEVICE_CLOCK=1`: sessions expire on the device clock (`set_system_time`). Off by default. */
+  sessionsFollowDeviceClock?: boolean;
   /** Emulated hardware (`EMULATOR_DEVICE_MODEL`). */
   deviceModel: DeviceModel;
   /** Fake serial number reported by `system_information.fcgi`. */
@@ -226,6 +228,7 @@ export function resolveConfig(env: EmulatorEnv): ResolvedConfig {
     login,
     password,
     pushStrictPeriod: /^(1|true|yes)$/i.test((env.EMULATOR_PUSH_STRICT_PERIOD ?? '').trim()),
+    sessionsFollowDeviceClock: /^(1|true|yes)$/i.test((env.EMULATOR_SESSIONS_FOLLOW_DEVICE_CLOCK ?? '').trim()),
     deviceModel,
     deviceSerial,
     firmwareVersion,

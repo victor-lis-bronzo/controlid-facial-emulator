@@ -365,7 +365,8 @@ is called out here so you can distinguish emulated behavior from the reference:
 - **Monitor and Push gaps.**
   - Standalone mode sends `device_is_alive` every `monitor.alive_interval` ms (default 30000, applied
     at once when changed) while a Monitor target is set and `general.online` is off.
-  - Sessions use the host clock: `set_system_time` does not expire them.
+  - Sessions use the host clock: `set_system_time` does not expire them. The docs say nothing about sessions
+    when the time changes, so `EMULATOR_SESSIONS_FOLLOW_DEVICE_CLOCK=1` opts into expiry on the device clock.
   - `set_configuration` always answers `{}` (the docs say an object with the modified parameters
     without showing one). With `monitor.infer=1` the Monitor hostname follows the address of the last
     (non-loopback) caller of a `.fcgi` endpoint. The `/template`, `/fingerprint`, `/tag` and `/catra_event`
