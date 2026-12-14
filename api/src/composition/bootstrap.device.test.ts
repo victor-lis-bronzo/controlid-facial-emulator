@@ -104,3 +104,25 @@ describe('EMULATOR_SESSIONS_FOLLOW_DEVICE_CLOCK (#208)', () => {
     expect(resolveConfig({ EMULATOR_SESSIONS_FOLLOW_DEVICE_CLOCK: '1' }).sessionsFollowDeviceClock).toBe(true);
   });
 });
+
+describe('EMULATOR_AFD_EMPLOYER_* (#206)', () => {
+  it('is absent by default', () => {
+    expect(resolveConfig({}).afdEmployer).toBeUndefined();
+  });
+
+  it('reads and normalizes the employer data', () => {
+    expect(
+      resolveConfig({
+        EMULATOR_AFD_EMPLOYER_ID: '12.345.678/0001-95',
+        EMULATOR_AFD_EMPLOYER_CEI: '123',
+        EMULATOR_AFD_EMPLOYER_NAME: ' ACME LTDA ',
+      }).afdEmployer,
+    ).toEqual({ document: '12345678000195', cei: '123', name: 'ACME LTDA' });
+  });
+
+  it('refuses an invalid id, CEI or name', () => {
+    expect(() => resolveConfig({ EMULATOR_AFD_EMPLOYER_ID: '123' })).toThrow(/EMULATOR_AFD_EMPLOYER_ID/);
+    expect(() => resolveConfig({ EMULATOR_AFD_EMPLOYER_CEI: 'abc' })).toThrow(/EMULATOR_AFD_EMPLOYER_CEI/);
+    expect(() => resolveConfig({ EMULATOR_AFD_EMPLOYER_NAME: 'x'.repeat(151) })).toThrow(/EMULATOR_AFD_EMPLOYER_NAME/);
+  });
+});
