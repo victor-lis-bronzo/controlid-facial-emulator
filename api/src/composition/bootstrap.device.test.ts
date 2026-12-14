@@ -125,4 +125,12 @@ describe('EMULATOR_AFD_EMPLOYER_* (#206)', () => {
     expect(() => resolveConfig({ EMULATOR_AFD_EMPLOYER_CEI: 'abc' })).toThrow(/EMULATOR_AFD_EMPLOYER_CEI/);
     expect(() => resolveConfig({ EMULATOR_AFD_EMPLOYER_NAME: 'x'.repeat(151) })).toThrow(/EMULATOR_AFD_EMPLOYER_NAME/);
   });
+
+  it('folds accents in the employer name and refuses control characters', () => {
+    expect(resolveConfig({ EMULATOR_AFD_EMPLOYER_NAME: 'INDÚSTRIA AÇAÍ LTDA' }).afdEmployer?.name).toBe(
+      'INDUSTRIA ACAI LTDA',
+    );
+    expect(() => resolveConfig({ EMULATOR_AFD_EMPLOYER_NAME: 'A\r\nB' })).toThrow(/printable ASCII/);
+    expect(() => resolveConfig({ EMULATOR_AFD_EMPLOYER_NAME: '日本' })).toThrow(/printable ASCII/);
+  });
 });

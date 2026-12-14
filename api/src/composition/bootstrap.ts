@@ -266,7 +266,9 @@ export interface AfdEmployer {
 function parseAfdEmployer(env: Record<string, string | undefined>): AfdEmployer | undefined {
   const id = (env.EMULATOR_AFD_EMPLOYER_ID ?? '').trim();
   const cei = (env.EMULATOR_AFD_EMPLOYER_CEI ?? '').trim();
-  const name = (env.EMULATOR_AFD_EMPLOYER_NAME ?? '').trim();
+  // The header is fixed-width and CRC'd as latin1: accents are folded to ASCII (INDÚSTRIA -> INDUSTRIA)
+  // so each character stays one byte, and anything else non-printable is refused.
+  const name = (env.EMULATOR_AFD_EMPLOYER_NAME ?? '').normalize('NFD').replace(/\p{M}/gu, '').trim();
   if (id === '' && cei === '' && name === '') {
     return undefined;
   }
@@ -283,6 +285,11 @@ function parseAfdEmployer(env: Record<string, string | undefined>): AfdEmployer 
   }
   if (name.length > 150) {
     throw new BootstrapError('Invalid EMULATOR_AFD_EMPLOYER_NAME: at most 150 characters.');
+  }
+  if (!/^[\x20-\x7E]*$/.test(name)) {
+    throw new BootstrapError(
+      'Invalid EMULATOR_AFD_EMPLOYER_NAME: only printable ASCII (accents are folded; no control characters).',
+    );
   }
   return { document, cei: ceiDigits, name };
 }
