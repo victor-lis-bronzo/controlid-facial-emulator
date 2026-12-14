@@ -1,5 +1,10 @@
 # Control-iD Facial Emulator
 
+> **Unofficial project, for testing only.** This emulator has no affiliation with, and is not
+> endorsed by, Control iD. It reproduces the documented behaviour of the facial readers for
+> development and testing and must not be used in production or as a substitute for the real
+> device. "Control iD" and product names belong to their respective owners.
+
 A plug-and-play, open-source emulator of the **Control-iD facial access control reader**.
 It faithfully reproduces the device's HTTP (`.fcgi`) REST API, its configuration
 persistence, and its proactive Push/webhook communication — packaged as a single
