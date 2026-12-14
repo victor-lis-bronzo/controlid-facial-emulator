@@ -81,6 +81,18 @@ describe('Hardware panel (Debug Console)', () => {
     await waitFor(() => expect(posted(spy, '/api/hardware/alarm')).toEqual({ cause: 9 }));
   });
 
+  it('explains why the alarm did not fire', async () => {
+    mockApi((url, init) =>
+      init?.method === 'POST' && url.includes('/api/hardware/alarm')
+        ? ok(200, { triggered: false, reason: 'alarm.zone_enabled is off', alarm: { active: false, cause: 0 } })
+        : undefined
+    );
+    renderPanel();
+    await screen.findByText(/Porta 1/);
+    await userEvent.click(screen.getByRole('button', { name: 'Disparar alarme' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Alarme não disparado: alarm.zone_enabled is off');
+  });
+
   it('presents an HID card and a Wiegand card', async () => {
     const spy = mockApi();
     renderPanel();

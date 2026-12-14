@@ -42,6 +42,7 @@ export function HardwarePanel() {
   const [state, setState] = useState<HardwareState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [alarmCause, setAlarmCause] = useState(6);
   const [card, setCard] = useState({ csn: '', pac: '', bits: '26' });
   const [wiegand, setWiegand] = useState({ value: '', bits: '26', facility: '' });
@@ -63,7 +64,15 @@ export function HardwarePanel() {
     try {
       setBusy(true);
       setError(null);
-      await fcgiFetch(path, { method: 'POST', body: JSON.stringify(body) });
+      setNotice(null);
+      const result = await fcgiFetch<{ triggered?: boolean; reason?: string } | undefined>(path, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      });
+      // The alarm answers 200 with `triggered: false` when it cannot fire (zone or flag off, already active).
+      if (result?.triggered === false) {
+        setNotice(`Alarme não disparado${result.reason ? `: ${result.reason}` : '.'}`);
+      }
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao enviar ao hardware simulado');
@@ -101,6 +110,11 @@ export function HardwarePanel() {
       {error && (
         <div role="alert" className="mb-4 rounded-lg bg-danger-soft border border-danger-line p-4 text-sm text-danger">
           {error}
+        </div>
+      )}
+      {notice && (
+        <div role="status" className="mb-4 rounded-lg border border-line bg-surface-2 p-3 text-sm text-ink">
+          {notice}
         </div>
       )}
 
