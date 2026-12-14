@@ -163,6 +163,39 @@ describe('custom tables metadata and export_objects.fcgi', () => {
   });
 });
 
+describe('export_afd.fcgi employer data (#206)', () => {
+  async function header(employer: { document: string; cei: string; name: string } | undefined, mode = ''): Promise<string> {
+    const h = await buildTestApp({ resolved: { afdEmployer: employer } as never });
+    harness = h;
+    const token = await login(h.app);
+    const res = await call(h, token, 'POST', `/export_afd.fcgi${mode}`, {});
+    return res.text.split('\r\n')[0];
+  }
+
+  it('writes the configured CNPJ, CEI and company name in the 595 header', async () => {
+    const line = await header({ document: '12345678000195', cei: '123', name: 'ACME LTDA' });
+    expect(line.slice(0, 11)).toBe('00000000011');
+    expect(line.slice(11, 25)).toBe('12345678000195');
+    expect(line.slice(25, 37)).toBe('000000000123');
+    expect(line.slice(37, 187)).toBe('ACME LTDA'.padEnd(150, ' '));
+  });
+
+  it('marks a CPF with employer type 2', async () => {
+    const line = await header({ document: '12345678901', cei: '', name: '' });
+    expect(line.slice(10, 11)).toBe('2');
+    expect(line.slice(11, 25)).toBe('00012345678901');
+    expect(line.slice(37, 56)).toBe('CONTROL ID EMULATOR');
+  });
+
+  it('writes it in the 671 header too, and keeps the zeroed header without configuration', async () => {
+    const withData = await header({ document: '12345678000195', cei: '', name: 'ACME LTDA' }, '?mode=671');
+    expect(withData.slice(11, 25)).toBe('12345678000195');
+    const plain = await header(undefined);
+    expect(plain.slice(11, 25)).toBe('0'.repeat(14));
+    expect(plain.slice(37, 56)).toBe('CONTROL ID EMULATOR');
+  });
+});
+
 describe('export_afd.fcgi', () => {
   async function seedAccess(h: TestApp): Promise<void> {
     await seedUsers(h);

@@ -27,6 +27,8 @@ export interface ExportServiceDeps {
   audit: AuditService;
   now: () => number;
   deviceSerial: string;
+  /** Employer data of the AFD header; the zeroed header when absent. */
+  employer?: { document: string; cei: string; name: string };
 }
 
 const CSV = 'text/csv; charset=utf-8';
@@ -276,6 +278,24 @@ export class ExportService {
     };
   }
 
+  /** Header field 3: `2` for a CPF, `1` (CNPJ) otherwise. */
+  private employerType(): string {
+    return this.deps.employer?.document.length === 11 ? '2' : '1';
+  }
+
+  private employerDocument(width: number): string {
+    return (this.deps.employer?.document ?? '').padStart(width, '0');
+  }
+
+  private employerCei(width: number): string {
+    return (this.deps.employer?.cei ?? '').padStart(width, '0');
+  }
+
+  private employerName(): string {
+    const name = this.deps.employer?.name;
+    return (name === undefined || name === '' ? 'CONTROL ID EMULATOR' : name).padEnd(150, ' ');
+  }
+
   /** Portaria 595 (MTE 1510 / Inmetro 595) AFD: header (1), punches (3), trailer (9). */
   private afd595(
     records: { nsr: number; time: number; userId: string }[],
@@ -291,10 +311,10 @@ export class ExportService {
       [
         '000000000',
         '1',
-        '1',
-        '0'.repeat(14), // employer CNPJ (not modelled)
-        '0'.repeat(12), // CEI
-        'CONTROL ID EMULATOR'.padEnd(150, ' '),
+        this.employerType(), // 1 = CNPJ, 2 = CPF
+        this.employerDocument(14),
+        this.employerCei(12),
+        this.employerName(),
         this.deps.deviceSerial.padStart(17, '0').slice(-17),
         ddmmyyyy(first),
         ddmmyyyy(last),
@@ -328,10 +348,10 @@ export class ExportService {
         [
           '000000000',
           '1',
-          '1',
-          '0'.repeat(14),
-          '0'.repeat(14),
-          'CONTROL ID EMULATOR'.padEnd(150, ' '),
+          this.employerType(),
+          this.employerDocument(14),
+          this.employerCei(14),
+          this.employerName(),
           this.deps.deviceSerial.padStart(17, '0').slice(-17),
           day(first),
           day(last),

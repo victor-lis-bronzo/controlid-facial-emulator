@@ -94,6 +94,8 @@ export interface ResolvedConfig {
   pushStrictPeriod?: boolean;
   /** `EMULATOR_SESSIONS_FOLLOW_DEVICE_CLOCK=1`: sessions expire on the device clock (`set_system_time`). Off by default. */
   sessionsFollowDeviceClock?: boolean;
+  /** Employer data of the AFD header (`EMULATOR_AFD_EMPLOYER_*`); absent = the zeroed header. */
+  afdEmployer?: AfdEmployer;
   /** Emulated hardware (`EMULATOR_DEVICE_MODEL`). */
   deviceModel: DeviceModel;
   /** Fake serial number reported by `system_information.fcgi`. */
@@ -229,6 +231,7 @@ export function resolveConfig(env: EmulatorEnv): ResolvedConfig {
     password,
     pushStrictPeriod: /^(1|true|yes)$/i.test((env.EMULATOR_PUSH_STRICT_PERIOD ?? '').trim()),
     sessionsFollowDeviceClock: /^(1|true|yes)$/i.test((env.EMULATOR_SESSIONS_FOLLOW_DEVICE_CLOCK ?? '').trim()),
+    afdEmployer: parseAfdEmployer(env),
     deviceModel,
     deviceSerial,
     firmwareVersion,
@@ -250,6 +253,45 @@ function parseDeviceModel(raw: string | undefined): DeviceModel {
     );
   }
   return model;
+}
+
+/** Employer data written in the AFD header. `document` is a CNPJ (14 digits) or a CPF (11). */
+export interface AfdEmployer {
+  document: string;
+  cei: string;
+  name: string;
+}
+
+/** `EMULATOR_AFD_EMPLOYER_ID` / `_CEI` / `_NAME`; `undefined` when none is set. */
+function parseAfdEmployer(env: Record<string, string | undefined>): AfdEmployer | undefined {
+  const id = (env.EMULATOR_AFD_EMPLOYER_ID ?? '').trim();
+  const cei = (env.EMULATOR_AFD_EMPLOYER_CEI ?? '').trim();
+  // The header is fixed-width and CRC'd as latin1: accents are folded to ASCII (INDÚSTRIA -> INDUSTRIA)
+  // so each character stays one byte, and anything else non-printable is refused.
+  const name = (env.EMULATOR_AFD_EMPLOYER_NAME ?? '').normalize('NFD').replace(/\p{M}/gu, '').trim();
+  if (id === '' && cei === '' && name === '') {
+    return undefined;
+  }
+  const digits = (raw: string): string => raw.replace(/[.\-/\s]/g, '');
+  const document = digits(id);
+  if (document !== '' && !/^(\d{11}|\d{14})$/.test(document)) {
+    throw new BootstrapError(
+      `Invalid EMULATOR_AFD_EMPLOYER_ID "${id}": expected a CPF (11 digits) or a CNPJ (14 digits).`,
+    );
+  }
+  const ceiDigits = digits(cei);
+  if (!/^\d{0,12}$/.test(ceiDigits)) {
+    throw new BootstrapError(`Invalid EMULATOR_AFD_EMPLOYER_CEI "${cei}": expected up to 12 digits.`);
+  }
+  if (name.length > 150) {
+    throw new BootstrapError('Invalid EMULATOR_AFD_EMPLOYER_NAME: at most 150 characters.');
+  }
+  if (!/^[\x20-\x7E]*$/.test(name)) {
+    throw new BootstrapError(
+      'Invalid EMULATOR_AFD_EMPLOYER_NAME: only printable ASCII (accents are folded; no control characters).',
+    );
+  }
+  return { document, cei: ceiDigits, name };
 }
 
 /** `EMULATOR_DEVICE_SERIAL` when set; otherwise the docs' serial prefix for the model/line plus the device id. */

@@ -425,6 +425,7 @@ export function buildContainer(
     audit,
     now: clock.now,
     deviceSerial: resolved.deviceSerial,
+    ...(resolved.afdEmployer === undefined ? {} : { employer: resolved.afdEmployer }),
   });
   const diagnostics = new DiagnosticsService({
     config,
