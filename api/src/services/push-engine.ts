@@ -30,7 +30,7 @@
  *
  * This service performs no Fastify/HTTP-framework work — it is pure dispatch.
  */
-import { request } from 'undici';
+import { Agent, request } from 'undici';
 import { stringifyJson } from '../shared/json.js';
 import type { ConfigService } from './config-service.js';
 import { redactBody } from './redaction.js';
@@ -91,6 +91,16 @@ export interface PushEngineDeps {
  * (classified `timeout`); any other thrown error propagates and is classified
  * `unreachable`.
  */
+let insecureAgent: Agent | undefined;
+/** `EMULATOR_TLS_INSECURE=1` accepts the self-signed certificates of a test receiver. */
+function dispatcherFor(url: string): Agent | undefined {
+  if (!url.startsWith('https:') || !/^(1|true|yes)$/i.test(process.env.EMULATOR_TLS_INSECURE ?? '')) {
+    return undefined;
+  }
+  insecureAgent ??= new Agent({ connect: { rejectUnauthorized: false } });
+  return insecureAgent;
+}
+
 const defaultHttpPost: HttpPostFn = async (url, body, timeoutMs) => {
   const controller = new AbortController();
   const timer = setTimeout(() => {
@@ -102,6 +112,7 @@ const defaultHttpPost: HttpPostFn = async (url, body, timeoutMs) => {
       headers: { 'content-type': 'application/json' },
       body,
       signal: controller.signal,
+      dispatcher: dispatcherFor(url),
     });
     // Drain the body so the connection can be reused; the value is unused.
     await response.body.text();

@@ -276,7 +276,7 @@ export class ConfigService {
    * Resolve the Push_Target base URL from the `monitor` block (Req 5.1, 5.5).
    *
    * When `hostname`, `port`, and `path` are all present and non-empty, composes
-   * `http://<hostname>:<port>/<path>` — stripping any leading slash from `path`
+   * `<scheme>://<hostname>:<port>/<path>` (`http` unless the hostname starts with `https://`) — stripping any leading slash from `path`
    * and any trailing slash from the result. Returns `null` when any of the three
    * is empty ("no target configured").
    */
@@ -298,7 +298,10 @@ export class ConfigService {
     }
 
     const cleanPath = path.replace(/^\/+/, '').replace(/\/+$/, '');
-    const url = `http://${hostname}:${port}/${cleanPath}`;
+    // `https://host` (or an explicit `http://`) in the hostname picks the scheme; bare hosts stay http.
+    const scheme = /^(https?):\/\//i.exec(hostname);
+    const host = scheme === null ? hostname : hostname.slice(scheme[0].length);
+    const url = `${scheme === null ? 'http' : scheme[1].toLowerCase()}://${host}:${port}/${cleanPath}`;
     return url.replace(/\/+$/, '');
   }
 
