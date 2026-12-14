@@ -172,8 +172,10 @@ is called out here so you can distinguish emulated behavior from the reference:
   `export_audit_logs.fcgi` writes `YYYY-MM-DD HH:MM:SS [category] message` lines in
   English, and treats omitted category flags as "all"; the push-delivery variant of the
   exports is not implemented (not in the referenced documentation). `report_generate.fcgi`
-  does not resolve columns of other objects (they render empty) and `format.format`
-  supports `%Y %m %d %H %M %S` on epoch seconds (UTC).
+  reads columns, `where`, `order`, `group` and `join` of another object through the same
+  `<singular>_id` link as `load_objects` (a column of an object no field links answers `400`; a row
+  with no match renders an empty column), and `format.format` supports the six documented tokens
+  `%Y %m %d %H %M %S` on epoch seconds (UTC).
 - **Mocked hardware (Phase 2).** The device state behind `execute_actions`, `doors_state`,
   `gpio_state`, `io_state`, `buzzer_buzz`, `message_to_screen`, `alarm_status` and the HID
   endpoints lives in memory (`DeviceHardware`) and starts clean at every process start.
