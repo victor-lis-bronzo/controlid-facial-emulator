@@ -3,6 +3,7 @@ import { useFcgi } from '../hooks/useFcgi.ts';
 import { PresentCredentialPanel } from './PresentCredentialPanel.tsx';
 import { HardwarePanel } from './HardwarePanel.tsx';
 import { EnrollmentPanel } from './EnrollmentPanel.tsx';
+import { CameraFacePanel } from './CameraFacePanel.tsx';
 
 interface IdentityRecord {
   id: number;
@@ -254,6 +255,8 @@ export function DebugConsolePage() {
       <HardwarePanel />
 
       <EnrollmentPanel />
+
+      <CameraFacePanel />
 
       {/* Interception Log panel */}
       <div className="rounded-xl border border-line bg-surface overflow-hidden">
