@@ -27,7 +27,7 @@ docker run -d --name emulator -p 8080:8080 \
   -e EMULATOR_STATE_MODE=ephemeral \
   -e EMULATOR_DEVICE_MODEL=idface-max \
   -e EMULATOR_FIRMWARE_VERSION=7.14.0 \
-  <dockerhub-user>/controlid-emulator:api-1.3.0
+  devvictorlis/controlid-emulator:api-1.3.0
 ```
 
 | Variable | Use in CI |
