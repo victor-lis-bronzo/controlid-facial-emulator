@@ -30,7 +30,8 @@ required.
 
 ## Quick start (Docker)
 
-The project ships **two images**, published to Docker Hub as `controlid-emulator`
+The project ships **two images**, published to Docker Hub as
+[`devvictorlis/controlid-emulator`](https://hub.docker.com/r/devvictorlis/controlid-emulator)
 (tags `api-<version>` / `api-latest` and `web-<version>` / `web-latest`):
 
 - **`api`**: the Fastify API (`.fcgi` endpoints, Push/Monitor/Online clients), port 8080.
@@ -48,10 +49,10 @@ Or run the published images yourself (ephemeral state):
 docker network create emulator
 docker run -d --rm --name api --network emulator -p 8080:8080 \
   -e EMULATOR_STATE_MODE=ephemeral \
-  <your-dockerhub-username>/controlid-emulator:api-latest
+  devvictorlis/controlid-emulator:api-latest
 docker run -d --rm --name web --network emulator -p 80:80 \
   -e API_HOST=http://api:8080 \
-  <your-dockerhub-username>/controlid-emulator:web-latest
+  devvictorlis/controlid-emulator:web-latest
 ```
 
 The API image works on its own if you only need the device endpoints (no control panel).
@@ -61,8 +62,8 @@ Once running:
 - **API server** (`.fcgi` endpoints + control-panel API): <http://localhost:8080>
 - **Web control panel**: <http://localhost/admin>
 
-> Replace `<your-dockerhub-username>` with the Docker Hub namespace the images are
-> published under (the [CD pipeline](#cicd) pushes to `${DOCKERHUB_USERNAME}/controlid-emulator`).
+> If you fork the project, replace `devvictorlis` with the Docker Hub namespace your
+> [CD pipeline](#cicd) publishes to (`${DOCKERHUB_USERNAME}/controlid-emulator`).
 
 ### Verify it's running
 
@@ -154,7 +155,7 @@ receives. Pin the version and start it clean on every run:
 docker run -d --name emulator -p 8080:8080 \
   --add-host host.docker.internal:host-gateway \
   -e EMULATOR_STATE_MODE=ephemeral \
-  <dockerhub-user>/controlid-emulator:api-1.3.0
+  devvictorlis/controlid-emulator:api-1.3.0
 ```
 
 The guide has a GitHub Actions matrix over iDFace V6, iDFace Max V7 and V8, how the emulator reaches your
