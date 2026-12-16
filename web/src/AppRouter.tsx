@@ -12,6 +12,7 @@ import { CapacityPage } from './pages/CapacityPage.tsx';
 import { NetworkPage } from './pages/NetworkPage.tsx';
 import { SipPage } from './pages/SipPage.tsx';
 import { CustomizationPage } from './pages/CustomizationPage.tsx';
+import { DeviceIdentityPage } from './pages/DeviceIdentityPage.tsx';
 import { DebugConsolePage } from './pages/DebugConsolePage.tsx';
 import { ProtectedRoute } from './components/ProtectedRoute.tsx';
 import { WebGuiLayout } from './components/WebGuiLayout.tsx';
@@ -142,6 +143,16 @@ export function AppRouter() {
           <ProtectedRoute>
             <WebGuiLayout>
               <CustomizationPage />
+            </WebGuiLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/device"
+        element={
+          <ProtectedRoute>
+            <WebGuiLayout>
+              <DeviceIdentityPage />
             </WebGuiLayout>
           </ProtectedRoute>
         }

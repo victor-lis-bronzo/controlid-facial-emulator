@@ -29,6 +29,7 @@ const NAV_DEVICE: NavModule[] = [
   { name: 'Rede e Wi-Fi', path: '/admin/network', enabled: true },
   { name: 'Interfonia SIP', path: '/admin/sip', enabled: true },
   { name: 'Personalização', path: '/admin/customization', enabled: true },
+  { name: 'Identidade', path: '/admin/device', enabled: true },
 ];
 
 export function WebGuiLayout({ children }: WebGuiLayoutProps) {
