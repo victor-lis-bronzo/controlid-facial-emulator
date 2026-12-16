@@ -10,6 +10,7 @@
  * For `device_id` the `devices` table holds no credentials, so the emulator logs
  * in with the factory `admin`/`admin` (documented divergence).
  */
+import type { DeviceIdentityView } from './device-identity.js';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { networkInterfaces } from 'node:os';
@@ -128,7 +129,7 @@ const ROUTING_FIELDS = new Set(['command', 'device_id', 'address', 'login', 'pas
 export class RedirectService {
   constructor(
     private readonly db: DrizzleDb,
-    private readonly self: { deviceId: number; address: string },
+    private readonly self: { identity: Pick<DeviceIdentityView, 'deviceId'>; address: string },
     private readonly http: RedirectHttpFn = defaultHttp,
     private readonly resolve: RedirectResolver = defaultResolver,
     private readonly own: () => Set<string> = ownAddresses,
@@ -180,7 +181,7 @@ export class RedirectService {
       if (typeof query.device_id !== 'string' || !Number.isInteger(id) || id <= 0) {
         throw new ValidationError("Query parameter 'device_id' must be a positive integer.", 'device_id');
       }
-      if (id === this.self.deviceId) {
+      if (id === this.self.identity.deviceId) {
         throw new ValidationError('Cannot redirect a request to this same device.', 'device_id');
       }
       const row = this.db.select().from(devices).where(eq(devices.id, id)).all()[0];

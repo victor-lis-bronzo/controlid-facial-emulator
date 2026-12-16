@@ -16,6 +16,7 @@
  *
  * Time and device id come from the injected device clock and the device id.
  */
+import type { DeviceIdentityView } from './device-identity.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import type {
@@ -64,7 +65,8 @@ const ACCESS_LOG_DAO_FIELDS = [
 export interface MonitorNotifierDeps {
   push: Pick<PushEngine, 'resolvePushTarget' | 'dispatch'>;
   config: Pick<ConfigService, 'get'>;
-  deviceId: number;
+  /** The reader's identity, read on every use (editable at runtime). */
+  identity: Pick<DeviceIdentityView, 'deviceId'>;
   /** Device clock, epoch ms. */
   now: () => number;
   /** The photo the camera takes at an identification (a JPEG), for `access_photo`. */
@@ -164,7 +166,7 @@ export class MonitorNotifier {
     );
     const notification: DaoNotification = {
       object_changes: documented,
-      device_id: this.deps.deviceId,
+      device_id: this.deps.identity.deviceId,
       time: this.seconds(),
     };
     this.emit('dao', notification);
@@ -185,7 +187,7 @@ export class MonitorNotifier {
         last_offline: mode.lastOffline,
         exception_mode: mode.exceptionMode,
       },
-      device_id: this.deps.deviceId,
+      device_id: this.deps.identity.deviceId,
     };
     this.emit('operation_mode', notification);
   }
@@ -194,7 +196,7 @@ export class MonitorNotifier {
   usbDrive(event: string): void {
     const notification: UsbDriveNotification = {
       usb_drive: { event },
-      device_id: this.deps.deviceId,
+      device_id: this.deps.identity.deviceId,
       time: this.seconds(),
     };
     this.emit('usb_drive', notification);
@@ -215,7 +217,7 @@ export class MonitorNotifier {
       const notification: DoorNotification = {
         door: { id, open },
         ...(eventId === undefined ? {} : { access_event_id: eventId }),
-        device_id: this.deps.deviceId,
+        device_id: this.deps.identity.deviceId,
         time: this.seconds(),
       };
       return this.send('door', notification, explicit);
@@ -242,7 +244,7 @@ export class MonitorNotifier {
           uuid: randomUUID().slice(0, 8),
         },
         ...(eventId === undefined ? {} : { access_event_id: eventId }),
-        device_id: this.deps.deviceId,
+        device_id: this.deps.identity.deviceId,
         time,
       };
       return this.send('secbox', notification, explicit);
@@ -271,7 +273,7 @@ export class MonitorNotifier {
   /** `sip_call`: the device placed a SIP intercom call. */
   sipCall(): void {
     const notification: SipCallNotification = {
-      device_id: this.deps.deviceId,
+      device_id: this.deps.identity.deviceId,
       time: this.seconds(),
     };
     this.emit('sip_call', notification);
@@ -282,7 +284,7 @@ export class MonitorNotifier {
     const { kind, ...fields } = result;
     const notification: EnrollmentNotification = {
       ...(fields as { user_id: number }),
-      device_id: this.deps.deviceId,
+      device_id: this.deps.identity.deviceId,
       time: this.seconds(),
     };
     this.emit(kind, notification);

@@ -6,6 +6,7 @@
  * reboot only invalidates sessions, restarts the uptime and writes a `boot`
  * audit entry; nothing is dispatched to the monitor.
  */
+import type { DeviceIdentityView } from './device-identity.js';
 import { randomBytes } from 'node:crypto';
 import { users as usersTable } from '../db/schema.js';
 import type { DrizzleDb } from '../db/connection.js';
@@ -37,9 +38,7 @@ const MODEL_INFO: Record<
 };
 
 export interface SystemInfoSource {
-  deviceId: number;
   deviceModel: DeviceModel;
-  deviceSerial: string;
   firmwareVersion: string;
   firmwareLine: FirmwareLine;
   webServerPort: number;
@@ -51,6 +50,8 @@ export interface SystemServiceDeps {
   sessions: SessionService;
   clock: DeviceClock;
   audit: AuditService;
+  /** The reader's identity (device id and serial), read on every call. */
+  identity: DeviceIdentityView;
   state: DeviceStateRepository;
   credentials: CredentialService;
   objectStore: ObjectStore;
@@ -133,7 +134,7 @@ export class SystemService {
 
   /** `system_information.fcgi`. */
   async information(): Promise<Record<string, unknown>> {
-    const { clock, config, info } = this.deps;
+    const { clock, config, info, identity } = this.deps;
     const model = MODEL_INFO[info.deviceModel];
     const general = await config.get('general');
 
@@ -146,7 +147,7 @@ export class SystemService {
     const dstActive = start !== null && end !== null && now >= start && now < end;
 
     const uptime = Math.floor(clock.uptimeMs() / 1000);
-    const idHex = info.deviceId.toString(16).padStart(6, '0').slice(-6);
+    const idHex = identity.deviceId.toString(16).padStart(6, '0').slice(-6);
     const auth = {
       enabled: false,
       login: '',
@@ -205,9 +206,9 @@ export class SystemService {
         : {}),
         ...(this.deps.network?.overrides() ?? {}),
       },
-      serial: info.deviceSerial,
+      serial: identity.deviceSerial,
       version: info.firmwareVersion,
-      device_id: String(info.deviceId),
+      device_id: String(identity.deviceId),
       secbox_version: '',
       iDCloud_code: this.deps.state.get(IDCLOUD_CODE_KEY) ?? '',
       online: general.online === 1,

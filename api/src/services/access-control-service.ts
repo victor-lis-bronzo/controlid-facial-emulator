@@ -6,6 +6,7 @@
  * screen, alarm. Online, the server decides; in Pro mode the device still
  * identifies the user itself first.
  */
+import type { DeviceIdentityView } from './device-identity.js';
 import {
   identify,
   isEnabled,
@@ -98,7 +99,8 @@ export interface AccessControlDeps {
   operationMode: Pick<OperationModeService, 'state'>;
   online: Pick<OnlineClientService, 'identify'>;
   schedule: Schedule;
-  deviceId: number;
+  /** The reader's identity, read on every use (editable at runtime). */
+  identity: Pick<DeviceIdentityView, 'deviceId'>;
   deviceModel: DeviceModel;
   /** Device clock, epoch ms. */
   now: () => number;
@@ -467,7 +469,7 @@ export class AccessControlService {
       this.deps.users
         .appendAccessLog({
           event: String(TIMEOUT_EVENT),
-          device_id: String(this.deps.deviceId),
+          device_id: String(this.deps.identity.deviceId),
           user_id: String(userId),
           portal_id: String(portalId),
         })
@@ -493,7 +495,7 @@ export class AccessControlService {
 
     const record = await this.deps.users.appendAccessLog({
       event: String(event),
-      device_id: String(this.deps.deviceId),
+      device_id: String(this.deps.identity.deviceId),
       user_id: String(userId),
       portal_id: String(portalId),
       identification_rule_id: String(detail.ruleIds[0] ?? 0),

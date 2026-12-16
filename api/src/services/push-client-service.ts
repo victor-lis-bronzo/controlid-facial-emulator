@@ -5,6 +5,7 @@
  * against its own `.fcgi` routes and answers on `POST <server>/result`. After a
  * command it asks again at once, so commands can be chained.
  */
+import type { DeviceIdentityView } from './device-identity.js';
 import { randomUUID } from 'node:crypto';
 import type { ConfigService } from './config-service.js';
 import { jsonObject, serverUrl, type DeviceHttpFn } from './device-http.js';
@@ -51,7 +52,8 @@ export interface PushClientDeps {
   logger: Pick<InterceptionLogger, 'recordOutbound'>;
   http: DeviceHttpFn;
   schedule: Schedule;
-  deviceId: number;
+  /** The reader's identity, read on every use (editable at runtime). */
+  identity: Pick<DeviceIdentityView, 'deviceId'>;
   /** Wait the full `push_request_period` after an executed command too (default: poll again at once). */
   strictPeriod?: boolean;
 }
@@ -202,7 +204,7 @@ export class PushClientService {
       return { status: 'disabled' };
     }
     const uuid = randomUUID();
-    const query = `deviceId=${String(this.deps.deviceId)}&uuid=${uuid}`;
+    const query = `deviceId=${String(this.deps.identity.deviceId)}&uuid=${uuid}`;
     const target = `${serverUrl(settings.address, 'push')}?${query}`;
 
     let statusCode: number | undefined;
@@ -260,7 +262,7 @@ export class PushClientService {
   }
 
   private async report(settings: Settings, result: Record<string, unknown>): Promise<boolean> {
-    const target = `${serverUrl(settings.address, 'result')}?deviceId=${String(this.deps.deviceId)}`;
+    const target = `${serverUrl(settings.address, 'result')}?deviceId=${String(this.deps.identity.deviceId)}`;
     // Responses can carry user data and passwords: the log keeps only the identification.
     const logged = JSON.stringify({ uuid: result.uuid, endpoint: result.endpoint, error: result.error });
     try {

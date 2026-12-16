@@ -82,7 +82,7 @@ function freshHarness(httpPost?: HttpPostFn, now?: () => number): Harness {
   const notifier = new MonitorNotifier({
     push: pushEngine,
     config,
-    deviceId: DEVICE_ID,
+    identity: { deviceId: DEVICE_ID },
     now: clock,
     photo: () => Buffer.alloc(0),
   });
@@ -94,7 +94,7 @@ function freshHarness(httpPost?: HttpPostFn, now?: () => number): Harness {
     notifier,
     pushEngine,
     users: userRepo,
-    deviceId: DEVICE_ID,
+    identity: { deviceId: DEVICE_ID },
     now,
   });
 

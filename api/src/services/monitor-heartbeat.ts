@@ -8,6 +8,7 @@
  * target is configured. The interval is re-read on every tick and {@link reconfigure}
  * re-arms the timer, so a runtime `set_configuration` takes effect at once.
  */
+import type { DeviceIdentityView } from './device-identity.js';
 import type { DeviceIsAliveNotification } from '../shared/index.js';
 import type { ConfigService } from './config-service.js';
 import type { Schedule } from './device-hardware.js';
@@ -19,7 +20,8 @@ export interface MonitorHeartbeatDeps {
   config: Pick<ConfigService, 'get'>;
   push: Pick<PushEngine, 'resolvePushTarget' | 'dispatch'>;
   schedule: Schedule;
-  deviceId: number;
+  /** The reader's identity, read on every use (editable at runtime). */
+  identity: Pick<DeviceIdentityView, 'deviceId'>;
   /** Device clock, epoch ms. */
   now: () => number;
 }
@@ -87,7 +89,7 @@ export class MonitorHeartbeat {
     }
     const payload: DeviceIsAliveNotification = {
       access_logs: 0,
-      device_id: this.deps.deviceId,
+      device_id: this.deps.identity.deviceId,
       time: Math.floor(this.deps.now() / 1000),
     };
     await this.deps.push.dispatch('device_is_alive', payload);

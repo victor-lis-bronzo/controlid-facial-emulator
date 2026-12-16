@@ -25,6 +25,7 @@
  * This service orchestrates the repository and the push engine and builds
  * grounded payloads; it performs no HTTP-framework work.
  */
+import type { DeviceIdentityView } from './device-identity.js';
 import type { PushEngine } from './push-engine.js';
 import type { MonitorNotifier } from './monitor-notifier.js';
 import type { UserRepository } from '../repositories/user-repository.js';
@@ -60,8 +61,8 @@ export interface SimulationServiceDeps {
   pushEngine: Pick<PushEngine, 'dispatch'>;
   /** Repository used to validate identities and append access logs. */
   users: UserRepository;
-  /** Synthetic device id used in payloads (numeric at the envelope level). */
-  deviceId: number;
+  /** Source of the device id used in payloads (numeric at the envelope level). */
+  identity: Pick<DeviceIdentityView, 'deviceId'>;
   /** Injectable clock (epoch ms) for deterministic timestamps; defaults to `Date.now`. */
   now?: () => number;
 }
@@ -70,14 +71,14 @@ export class SimulationService {
   private readonly notifier: Pick<MonitorNotifier, 'capture' | 'accessPhoto'>;
   private readonly pushEngine: Pick<PushEngine, 'dispatch'>;
   private readonly users: UserRepository;
-  private readonly deviceId: number;
+  private readonly identity: Pick<DeviceIdentityView, 'deviceId'>;
   private readonly now: () => number;
 
   public constructor(deps: SimulationServiceDeps) {
     this.notifier = deps.notifier;
     this.pushEngine = deps.pushEngine;
     this.users = deps.users;
-    this.deviceId = deps.deviceId;
+    this.identity = deps.identity;
     this.now = deps.now ?? Date.now;
   }
 
@@ -108,7 +109,7 @@ export class SimulationService {
 
     return this.record({
       event: String(ACCESS_EVENT.granted),
-      device_id: String(this.deviceId),
+      device_id: String(this.identity.deviceId),
       user_id: String(userId),
     });
   }
@@ -121,7 +122,7 @@ export class SimulationService {
   public async simulateDenied(): Promise<PushOutcome> {
     return this.record({
       event: String(ACCESS_EVENT.denied),
-      device_id: String(this.deviceId),
+      device_id: String(this.identity.deviceId),
       user_id: '0',
     });
   }
@@ -134,7 +135,7 @@ export class SimulationService {
   public async forceKeepAlive(): Promise<PushOutcome> {
     const payload: DeviceIsAliveNotification = {
       access_logs: 0,
-      device_id: this.deviceId,
+      device_id: this.identity.deviceId,
       time: Math.floor(this.now() / 1000),
     };
 
