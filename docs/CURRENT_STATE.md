@@ -113,7 +113,7 @@ The backend exposes a control-panel API (`/api/identities`, `/api/simulate/*`,
 the interception log of inbound requests and outbound webhooks. The Debug Console
 (`/admin/debug`) has a panel for every one of them: simulate, credentials, `/api/hardware/*`,
 `/api/enrollment*`, `/api/camera*`, `/api/face/*`, `/api/operation-mode`, `/api/sip-call` and
-`/api/usb-drive`; see [WebGUI](../README.md#webgui) in the README.
+`/api/usb-drive`; see [Web panel](COVERAGE.md#web-panel) in COVERAGE.md.
 
 **Sources:**
 - `api/src/routes/control-panel/control-panel-routes.ts`
