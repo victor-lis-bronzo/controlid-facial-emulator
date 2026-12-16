@@ -1,5 +1,3 @@
-# Control-iD Facial Emulator
-
 ![Control-iD Facial Emulator control panel](docs/screenshots/banner.png)
 
 > **Unofficial project, for testing only.** This emulator has no affiliation with, and is not
