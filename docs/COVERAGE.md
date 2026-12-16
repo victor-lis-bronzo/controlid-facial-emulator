@@ -138,6 +138,7 @@ from the Control-iD compatibility surface above.
 | `/api/hardware/rfid-module`   | POST   | `{ module }`: `mifare`, `ASK` or `HID`                       |
 | `/api/hardware/alarm`         | POST   | `{ cause, user_id? }`: raise an alarm as the matching sensor would |
 | `/api/hardware/connection`    | POST   | `{ connection_result }`: what `connection_test.fcgi` reports |
+| `/api/device/identity`        | GET / PUT | Read or change the reader's serial and `device_id` (`{ deviceId?, deviceSerial? }`, `null` serial restores the generated one); `400` on invalid values, `409` on a field fixed by `EMULATOR_DEVICE_ID` / `EMULATOR_DEVICE_SERIAL` |
 | `/api/enrollment`, `/api/enrollment/complete` | GET / POST | Pending remote enrollment; inject the capture (`image_base64`, `value`, `num_bits`) or a failure (`error`) |
 | `/api/camera`, `/api/camera/snapshot` | GET / GET, POST, DELETE | Camera state; read, inject (JSON `image_base64` or raw bytes) or clear the last snapshot |
 | `/api/face/force-error`, `/api/face/identifying` | POST | `{ code }`: force a face analysis error (1-12, `null` clears); `{ active }`: what `is_identifying` reports |
@@ -163,6 +164,7 @@ Control-iD device's own admin UI. The theme is neutral and every screen carries 
 | Rede e Wi-Fi | `/admin/network` | Network settings, IP conflict check, Wi-Fi (V8), SNMP |
 | Interfonia SIP | `/admin/sip` | SIP status, call, account, ring tone, phone icon |
 | Personalização | `/admin/customization` | Spoken messages, kiosk, streaming logo and video |
+| Identidade | `/admin/device` | Serial and `device_id` (editable, with a restore of the generated serial), model and firmware (read-only) |
 | Debug Console | `/admin/debug` | Simulate events, present credentials, simulated hardware (door sensors, GPIO, alarm, HID / Wiegand cards, RFID module, connection test), remote enrollment, camera and face analysis, Monitor event triggers (operation mode, SIP call, USB drive), interception log |
 
 An older REST surface under `/api/admin/*` is still served (below); the panel does not use it.

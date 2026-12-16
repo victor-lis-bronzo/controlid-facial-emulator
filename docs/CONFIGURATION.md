@@ -11,7 +11,7 @@ documented default, so the container runs with zero configuration. Back to the
 | `EMULATOR_STATE_MODE`| Selects the state mode (see below)             | `persistent` \| `ephemeral`         | `ephemeral` (a warning is logged if unset/unknown) |
 | `EMULATOR_DB_PATH`   | SQLite file path used in **persistent** mode   | any writable path on a mounted volume | `/data/emulator.sqlite`                          |
 | `EMULATOR_PORT`      | TCP port the server listens on                 | `1`–`65535`                         | `8080`                                           |
-| `EMULATOR_DEVICE_ID` | Synthetic `device_id` used in payloads         | integer                             | a generated synthetic id (kept across restarts in `persistent` mode, new on every start in `ephemeral`) |
+| `EMULATOR_DEVICE_ID` | Synthetic `device_id` used in payloads         | positive integer (locks the field in the panel) | a generated synthetic id (kept across restarts in `persistent` mode, new on every start in `ephemeral`) |
 | `EMULATOR_LOGIN`     | Admin username for `/login.fcgi`               | string, ≤ 64 characters             | `admin`                                          |
 | `EMULATOR_PASSWORD`  | Admin password for `/login.fcgi`               | string, ≤ 64 characters             | `admin`                                          |
 | `EMULATOR_DEVICE_MODEL` | Emulated model; selects the configuration catalog, license limits and `device_two_names` | `idface` \| `idface-max` (case and `_`/`-` tolerant) | `idface` (an invalid value aborts startup) |
@@ -21,7 +21,7 @@ documented default, so the container runs with zero configuration. Back to the
 | `EMULATOR_AFD_EMPLOYER_ID` | CNPJ (14 digits) or CPF (11) written in the AFD header of `export_afd.fcgi`; a CPF sets the employer type to 2 | digits, dots, dashes and slashes allowed | unset (zeroed) |
 | `EMULATOR_AFD_EMPLOYER_CEI` | CEI (up to 12 digits) of the AFD header | digits | unset (zeroed) |
 | `EMULATOR_AFD_EMPLOYER_NAME` | Company name of the AFD header (up to 150 printable-ASCII characters; accents are folded) | text | `CONTROL ID EMULATOR` |
-| `EMULATOR_DEVICE_SERIAL` | Serial reported by `system_information.fcgi` and used in the AFD file name | string                | the docs' prefix for the model/firmware line (`0M01` iDFace V6, `0X01` Max V7, `0M05`/`0X05` V8) + the device id padded to 10 digits |
+| `EMULATOR_DEVICE_SERIAL` | Serial reported by `system_information.fcgi` and used in the AFD file name | string (locks the field in the panel) | the docs' prefix for the model/firmware line (`0M01` iDFace V6, `0X01` Max V7, `0M05`/`0X05` V8) + the device id padded to 10 digits |
 | `EMULATOR_FIRMWARE_VERSION` | Firmware version reported by `system_information.fcgi` and used by the OEM firmware rules. **Its major number selects the firmware line** (6 = V6, 7 = V7, 8 = V8), which gates endpoints and fields: camera calibration and `is_identifying` (V6 only, `404` elsewhere), `new_user_enrolled` (not V6), `match_similarity` (not V6), `ihm_enterprise_mode` (rejected on V7), kiosk module `guiFaceID` (V7) / `guiFaceIDMax` (V8), Wi-Fi fields (V8) | `major.minor.patch` | `6.24.0` (idface) / `7.14.0` (idface-max) |
 
 ## Persistent vs. ephemeral state
@@ -34,6 +34,28 @@ documented default, so the container runs with zero configuration. Back to the
   (the provided `docker-compose.yml` does this with a named `emulator-data` volume) so data
   survives container restarts. If persistent mode is selected but the volume is missing or
   not writable, the emulator aborts startup with a clear error instead of listening.
+
+## Reader identity: editable at runtime
+
+The serial and the `device_id` can be viewed and changed without a restart from the panel
+(**Dispositivo > Identidade**, `/admin/device`) or through `GET` / `PUT /api/device/identity`
+(`{ "deviceId"?, "deviceSerial"? }`; `"deviceSerial": null` restores the generated serial).
+The change is used at once by `system_information.fcgi`, the AFD export (file name and header),
+Monitor, Push and Online, and is recorded in the interception log.
+
+- **Device id**: a positive integer.
+- **Serial**: 1 to 17 letters or digits (the AFD code pads and truncates it to 17 characters);
+  any other character is rejected with `400`. While the serial was never typed by hand it
+  follows the device id (prefix + id padded to 10 digits); a typed serial is kept when the id
+  changes, until you restore the generated one.
+- **Locked by environment**: a field set through `EMULATOR_DEVICE_ID` / `EMULATOR_DEVICE_SERIAL`
+  is read-only. `PUT` answers `409` and `GET` lists the variable under `locked`, which the panel
+  shows as a note. Environment values are never stored.
+- **Model, firmware version and firmware line** are read-only (shown in the tab): they select
+  the configuration catalog and the endpoint gating and are only read at startup.
+- **Persistence**: in `persistent` mode the edit is stored in Device State and survives a
+  restart (the environment variables still win); in `ephemeral` mode it lives in memory and is
+  lost on restart.
 
 ## Scope: facial readers only
 
