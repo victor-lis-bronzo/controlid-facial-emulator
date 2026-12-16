@@ -205,23 +205,31 @@ is still referenced by an Access Rule returns `409`; a photo larger than 5 MB re
 ### Photo persistence (`EMULATOR_DATA_DIR`)
 
 Uploaded facial photos are stored on disk under a `photos/` subfolder of the emulator's data
-directory. The data directory is resolved as follows:
+directory; the device extras files (kiosk icons, streaming logo, custom video, spoken and SIP audio
+messages, SIP phone icon) live next to it under `assets/` (see "Device extras (mocked)"). The data directory is resolved as follows:
 
-- If `EMULATOR_DATA_DIR` is set, photos are stored under that directory.
+- If `EMULATOR_DATA_DIR` is set, photos and assets are stored under that directory.
 - Otherwise, in **persistent** mode the data directory is the directory that contains
   `EMULATOR_DB_PATH` — by default `/data`, which is the mounted volume — so stored photos
-  survive container restarts alongside the SQLite file (mount a volume at `/data`, as the
+  and assets survive container restarts alongside the SQLite file (mount a volume at `/data`, as the
   provided `docker-compose.yml` does).
 - Otherwise, in **ephemeral** mode photos are written to a discardable per-run temporary
-  directory and are wiped when the container stops (matching ephemeral state semantics).
+  directory and are wiped when the container stops (matching ephemeral state semantics). The
+  `assets/` folder is also emptied at every start in ephemeral mode, even when the directory is
+  reused.
 
 | Variable            | Purpose                                              | Default                                                    |
 | ------------------- | ---------------------------------------------------- | ---------------------------------------------------------- |
-| `EMULATOR_DATA_DIR` | Root directory under which `photos/` is created      | persistent: `dirname(EMULATOR_DB_PATH)` (i.e. `/data`); ephemeral: a temp dir |
+| `EMULATOR_DATA_DIR` | Root directory under which `photos/` and `assets/` are created | persistent: `dirname(EMULATOR_DB_PATH)` (i.e. `/data`); ephemeral: a temp dir |
 
 ## Device extras (mocked)
 
-All state is in memory (files are never decoded or played; a factory reset forgets them).
+The files are opaque (never decoded or played). They are kept in `<dataDir>/assets/`, one folder per feature
+(`kiosk-icons/`, `streaming-logo/`, `custom-video/`, `access-audio/`, `sip-audio/`, `phone-icon/`), written
+atomically and loaded back at startup, so in persistent mode they survive a restart; in ephemeral mode they are
+discarded. Deleting an icon, logo, video or the phone icon removes its file, and a factory reset removes them all
+(memory and disk). Half-finished chunked uploads stay in memory and are dropped on reboot. The custom-video
+`enabled` flag and name are not persisted. The rest of this state is in memory.
 
 - **SIP intercom** (`make_sip_call`, `make_sip_conference`, `finalize_sip_call`, `get_sip_status`, the
   `*_pjsip_audio_message` chunked upload and the `*_phone_icon` endpoints). Available on the iDFace Max and,
