@@ -19,7 +19,7 @@ of scope for good, see [ADR 0003](adr/0003-facial-readers-only-scope.md).
 
 The model comes from `EMULATOR_DEVICE_MODEL` and the line from the major number of
 `EMULATOR_FIRMWARE_VERSION` (6, 7 or 8). The line gates endpoints and fields (for example camera
-calibration is V6 only and Wi-Fi is V8 only). See the configuration table in the README.
+calibration is V6 only and Wi-Fi is V8 only). See the configuration table in [CONFIGURATION.md](CONFIGURATION.md).
 
 ## Status at a glance
 
