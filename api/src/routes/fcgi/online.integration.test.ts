@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { createDb } from '../../db/connection.js';
+import { InMemoryAssetStorage } from '../../repositories/asset-storage-memory.js';
 import { buildContainer, type Container } from '../../composition/container.js';
 import { buildApp } from '../../composition/app.js';
 import { InMemoryPhotoStorage, ManualSchedule, TEST_RESOLVED, login, jpegBytes } from '../test-helpers.js';
@@ -35,6 +36,7 @@ class Harness {
       now: () => NOW,
       hardwareSchedule: this.timers.schedule,
       photoStorage: new InMemoryPhotoStorage(),
+      assetStorage: new InMemoryAssetStorage(),
       pushHttpPost: async () => ({ statusCode: 200 }),
       pushSleep: async () => {},
       deviceHttp: async (url, init) => {

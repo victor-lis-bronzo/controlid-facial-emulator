@@ -14,6 +14,8 @@ import type { ResolvedConfig } from '../composition/bootstrap.js';
 import type { Schedule } from '../services/device-hardware.js';
 import type { HttpPostFn } from '../services/push-engine.js';
 import type { RedirectHttpFn } from '../services/redirect-service.js';
+import type { AssetStorage } from '../repositories/asset-storage.js';
+import { InMemoryAssetStorage } from '../repositories/asset-storage-memory.js';
 import type {
   PhotoMime,
   PhotoStorage,
@@ -24,7 +26,7 @@ import type {
 export const TEST_RESOLVED: ResolvedConfig = {
   mode: 'ephemeral',
   dbPath: ':memory:',
-  // Tests inject an in-memory PhotoStorage, so this dir is never written to.
+  // Tests inject an in-memory PhotoStorage, so this dir is never written to (same for assets).
   dataDir: '.',
   port: 0,
   deviceId: 478435,
@@ -107,6 +109,8 @@ export interface BuildTestAppOptions {
    * photo-upload tests never touch disk and each app starts with no photos.
    */
   photoStorage?: PhotoStorage;
+  /** Injected storage of the device extras files; defaults to a fresh in-memory one. */
+  assetStorage?: AssetStorage;
   /** Overrides of the resolved device settings (model, firmware line, serial...). */
   resolved?: Partial<ResolvedConfig>;
 }
@@ -153,6 +157,7 @@ export async function buildTestApp(
     now: options.now,
     redirectHttp: options.redirectHttp,
     photoStorage: options.photoStorage ?? new InMemoryPhotoStorage(),
+    assetStorage: options.assetStorage ?? new InMemoryAssetStorage(),
     hardwareSchedule: timers.schedule,
     heartbeatSchedule: heartbeatTimers.schedule,
   });

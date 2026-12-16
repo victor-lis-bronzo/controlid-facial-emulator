@@ -44,6 +44,7 @@ import {
   createPhotoStorage,
   type PhotoStorage,
 } from '../repositories/photo-storage.js';
+import { createAssetStorage, type AssetStorage } from '../repositories/asset-storage.js';
 import { UserAdminService } from '../services/user-admin-service.js';
 import { GroupService } from '../services/group-service.js';
 import { PortalService } from '../services/portal-service.js';
@@ -98,6 +99,8 @@ export interface BuildContainerOverrides {
   deviceHttp?: DeviceHttpFn;
   /** Injected photo storage (in-memory in tests) instead of the disk-backed default. */
   photoStorage?: PhotoStorage;
+  /** Injected storage of the device extras files (in-memory in tests) instead of `<dataDir>/assets/`. */
+  assetStorage?: AssetStorage;
   /** Injected timer for the mocked hardware's real-time effects (relay auto-close notification). */
   hardwareSchedule?: Schedule;
   /** Injected timer for the standalone `device_is_alive` heartbeat (real by default). */
@@ -400,6 +403,9 @@ export function buildContainer(
     firmwareLine: resolved.firmwareLine,
     sipEnabled: () => capacity.sipEnabled(),
     now: clock.now,
+    // Persistent mode keeps the files in the data volume; ephemeral mode starts empty every run.
+    storage:
+      overrides.assetStorage ?? createAssetStorage(resolved.dataDir, { fresh: resolved.mode === 'ephemeral' }),
   });
   const network = new NetworkService({
     state: deviceState,

@@ -15,6 +15,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createDb } from '../db/connection.js';
 import { buildApp } from '../composition/app.js';
+import { InMemoryAssetStorage } from '../repositories/asset-storage-memory.js';
 import { buildContainer, type Container } from '../composition/container.js';
 import {
   InMemoryPhotoStorage,
@@ -129,6 +130,7 @@ beforeEach(async () => {
   const db = createDb({ mode: 'ephemeral' });
   container = buildContainer(db, TEST_RESOLVED, {
     photoStorage: new InMemoryPhotoStorage(),
+    assetStorage: new InMemoryAssetStorage(),
     hardwareSchedule: timers.schedule,
     heartbeatSchedule: heartbeatTimers.schedule,
     pushSleep: async () => {},
