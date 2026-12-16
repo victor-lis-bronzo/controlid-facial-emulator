@@ -2,11 +2,15 @@
  * Device extras of the facial readers (#173, #174): the SIP intercom, the spoken access
  * messages, the kiosk icons and the streaming logo / custom video.
  *
- * Everything is mocked: files are kept in memory (never decoded, played or persisted) and a
- * SIP call only flips a flag and emits the `sip_call` Monitor notification.
+ * Everything is mocked: the files are opaque (never decoded or played) and a SIP call only flips
+ * a flag and emits the `sip_call` Monitor notification. The files are written through to an
+ * {@link AssetStorage} (`<dataDir>/assets/`) and loaded back at startup, so in persistent mode they
+ * survive a restart; they are also kept in memory so the reads stay synchronous.
  */
 import { NotFoundError } from '../routes/errors.js';
 import { ValidationError } from '../repositories/errors.js';
+import type { AssetFolder, AssetStorage } from '../repositories/asset-storage.js';
+import { InMemoryAssetStorage } from '../repositories/asset-storage-memory.js';
 import type { DeviceModel } from '../shared/config-catalog.js';
 import type { FirmwareLine } from '../shared/firmware-line.js';
 import type { ConfigService } from './config-service.js';
@@ -40,6 +44,8 @@ export interface ExtrasDeps {
   config: Pick<ConfigService, 'get'>;
   notifier: Pick<MonitorNotifier, 'sipCall'>;
   deviceModel: DeviceModel;
+  /** Where the files are kept; defaults to an in-memory store (nothing survives the instance). */
+  storage?: AssetStorage;
   firmwareLine: FirmwareLine;
   /** The SIP intercom: included on the Max, Pro-only on the iDFace. */
   sipEnabled: () => boolean;
@@ -57,14 +63,56 @@ function positiveInt(value: unknown, field: string): number {
   return n;
 }
 
+/** Where each single-file slot lives on disk (`assets/<folder>/<name>`). */
+const SLOT_FILES: Record<string, { folder: AssetFolder; name: string }> = {
+  streaming_logo: { folder: 'streaming-logo', name: 'logo.png' },
+  custom_video: { folder: 'custom-video', name: 'video.mp4' },
+  phone_icon: { folder: 'phone-icon', name: 'icon.png' },
+  pjsip_audio: { folder: 'sip-audio', name: 'message.wav' },
+  ...Object.fromEntries(
+    ACCESS_AUDIO_EVENTS.map((event) => [`access_audio:${event}`, { folder: 'access-audio', name: `${event}.wav` }]),
+  ),
+};
+
 export class ExtrasService {
+  private readonly storage: AssetStorage;
   private inCall = false;
   private readonly files = new Map<string, Buffer>();
   private readonly pending = new Map<string, { total: number; chunks: Map<number, Buffer>; touchedAt: number }>();
   private readonly kioskIcons = new Map<string, Buffer>();
   private customVideo: { enabled: boolean; name: string } = { enabled: false, name: '' };
 
-  constructor(private readonly deps: ExtrasDeps) {}
+  constructor(private readonly deps: ExtrasDeps) {
+    this.storage = deps.storage ?? new InMemoryAssetStorage();
+    for (const [key, slot] of Object.entries(SLOT_FILES)) {
+      const stored = this.storage.list(slot.folder).find((file) => file.name === slot.name);
+      if (stored !== undefined) {
+        this.files.set(key, stored.bytes);
+      }
+    }
+    for (const icon of this.storage.list('kiosk-icons')) {
+      if (this.kioskIcons.size < MAX_KIOSK_ICONS && KIOSK_ICON_NAME.test(icon.name)) {
+        this.kioskIcons.set(icon.name, icon.bytes);
+      }
+    }
+  }
+
+  /** Write a single-file slot through to the storage, then to memory. */
+  private putFile(key: string, bytes: Buffer): void {
+    const slot = SLOT_FILES[key];
+    if (slot !== undefined) {
+      this.storage.save(slot.folder, slot.name, bytes);
+    }
+    this.files.set(key, bytes);
+  }
+
+  private dropFile(key: string): void {
+    const slot = SLOT_FILES[key];
+    if (slot !== undefined) {
+      this.storage.delete(slot.folder, slot.name);
+    }
+    this.files.delete(key);
+  }
 
   /** A reboot ends the call and drops half-finished uploads; a factory reset forgets the files. */
   onReboot(): void {
@@ -74,6 +122,7 @@ export class ExtrasService {
 
   reset(): void {
     this.onReboot();
+    this.storage.clear();
     this.files.clear();
     this.kioskIcons.clear();
     this.customVideo = { enabled: false, name: '' };
@@ -199,7 +248,7 @@ export class ExtrasService {
     this.requireSip();
     const whole = this.addChunk('pjsip_audio', query, chunk, MAX_AUDIO_BYTES);
     if (whole !== null) {
-      this.files.set('pjsip_audio', whole);
+      this.putFile('pjsip_audio', whole);
     }
   }
 
@@ -215,7 +264,7 @@ export class ExtrasService {
 
   setPhoneIcon(bytes: Buffer): void {
     this.requireSip();
-    this.files.set('phone_icon', this.png(bytes, 'phone icon'));
+    this.putFile('phone_icon', this.png(bytes, 'phone icon'));
   }
 
   getPhoneIcon(): Buffer {
@@ -225,7 +274,7 @@ export class ExtrasService {
 
   removePhoneIcon(): void {
     this.requireSip();
-    this.files.delete('phone_icon');
+    this.dropFile('phone_icon');
   }
 
   // --- spoken access messages -----------------------------------------------------
@@ -241,7 +290,7 @@ export class ExtrasService {
     const event = this.accessEvent(query.event);
     const whole = this.addChunk(`access_audio:${event}`, query, chunk, MAX_AUDIO_BYTES);
     if (whole !== null) {
-      this.files.set(`access_audio:${event}`, whole);
+      this.putFile(`access_audio:${event}`, whole);
     }
   }
 
@@ -306,6 +355,7 @@ export class ExtrasService {
     if (!this.kioskIcons.has(name) && this.kioskIcons.size >= MAX_KIOSK_ICONS) {
       throw new ValidationError(`The limit of ${String(MAX_KIOSK_ICONS)} kiosk icons was reached.`, 'filename');
     }
+    this.storage.save('kiosk-icons', name, bytes);
     this.kioskIcons.set(name, bytes);
     return { success: true, filename: name };
   }
@@ -332,7 +382,9 @@ export class ExtrasService {
 
   deleteKioskIcon(filename: unknown): { success: true } {
     this.requireKiosk();
-    this.kioskIcons.delete(this.iconName(filename));
+    const name = this.iconName(filename);
+    this.storage.delete('kiosk-icons', name);
+    this.kioskIcons.delete(name);
     return { success: true };
   }
 
@@ -343,11 +395,11 @@ export class ExtrasService {
   }
 
   setStreamingLogo(bytes: Buffer): void {
-    this.files.set('streaming_logo', this.png(bytes, 'streaming logo'));
+    this.putFile('streaming_logo', this.png(bytes, 'streaming logo'));
   }
 
   removeStreamingLogo(): void {
-    this.files.delete('streaming_logo');
+    this.dropFile('streaming_logo');
   }
 
   private requireVideo(): void {
@@ -361,7 +413,7 @@ export class ExtrasService {
     this.requireVideo();
     const whole = this.addChunk('custom_video', query, chunk, MAX_VIDEO_BYTES);
     if (whole !== null) {
-      this.files.set('custom_video', whole);
+      this.putFile('custom_video', whole);
     }
   }
 
@@ -382,7 +434,7 @@ export class ExtrasService {
 
   removeCustomVideo(): void {
     this.requireVideo();
-    this.files.delete('custom_video');
+    this.dropFile('custom_video');
     this.customVideo = { enabled: false, name: '' };
   }
 

@@ -9,6 +9,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { createDb, type DrizzleDb } from '../db/connection.js';
+import { InMemoryAssetStorage } from '../repositories/asset-storage-memory.js';
 import { buildContainer, type Container } from './container.js';
 import { buildApp } from './app.js';
 import type { ResolvedConfig } from './bootstrap.js';
@@ -28,6 +29,7 @@ const RESOLVED: ResolvedConfig = {
 const noopOverrides = {
   pushHttpPost: async () => ({ statusCode: 200 }),
   pushSleep: async () => {},
+  assetStorage: new InMemoryAssetStorage(),
 };
 
 let app: FastifyInstance | undefined;
