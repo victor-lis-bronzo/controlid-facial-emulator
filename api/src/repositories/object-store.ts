@@ -33,6 +33,7 @@
  */
 import {
   and,
+  count,
   asc,
   desc,
   eq,
@@ -781,6 +782,14 @@ export class ObjectStore {
     }
     const rows = query.all() as Record<string, unknown>[];
     return rows.map((row) => this.toWireRecord(def, row, fields));
+  }
+
+  /** Number of rows of an object (built-in or custom); `Unknown object type` otherwise. */
+  count(object: string): number {
+    const def = this.definition(object);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const row = this.db.select({ n: count() }).from(def.table as any).get() as { n: number };
+    return row.n;
   }
 
   /**

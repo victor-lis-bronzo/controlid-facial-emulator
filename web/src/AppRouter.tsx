@@ -13,6 +13,7 @@ import { NetworkPage } from './pages/NetworkPage.tsx';
 import { SipPage } from './pages/SipPage.tsx';
 import { CustomizationPage } from './pages/CustomizationPage.tsx';
 import { DeviceIdentityPage } from './pages/DeviceIdentityPage.tsx';
+import { ObjectsPage } from './pages/ObjectsPage.tsx';
 import { DebugConsolePage } from './pages/DebugConsolePage.tsx';
 import { ProtectedRoute } from './components/ProtectedRoute.tsx';
 import { WebGuiLayout } from './components/WebGuiLayout.tsx';
@@ -153,6 +154,16 @@ export function AppRouter() {
           <ProtectedRoute>
             <WebGuiLayout>
               <DeviceIdentityPage />
+            </WebGuiLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/objects"
+        element={
+          <ProtectedRoute>
+            <WebGuiLayout>
+              <ObjectsPage />
             </WebGuiLayout>
           </ProtectedRoute>
         }

@@ -4,6 +4,9 @@
  * routes do NOT require an emulator `.fcgi` session (Req 7.x).
  *
  *   - `GET  /api/identities`          → `UserRepository.list()`        (Req 7.3)
+ *   - `GET  /api/objects`             → every object type the `.fcgi` object calls accept, with
+ *     its columns (type, primary key, sensitive, blob), read-only flag and row count; the rows
+ *     themselves are read and written through `load/create/modify/destroy_objects.fcgi`
  *   - `POST /api/simulate/identify`   `{ type, portal_id?, ... }` → the access decision
  *   - `POST /api/simulate/authorized` `{ userId }` → PushOutcome; `400` naming
  *     the missing identity when `userId` is absent (Req 6.1, 6.6)
@@ -20,6 +23,7 @@ import type { Container } from '../../composition/container.js';
 import type { PushOutcome, UserRecord } from '../../shared/index.js';
 import { BadRequestError } from '../errors.js';
 import { bodyOf } from '../fcgi/face-routes.js';
+import { listObjectTypes } from '../../repositories/object-catalog.js';
 
 export function registerControlPanelRoutes(
   app: FastifyInstance,
@@ -33,6 +37,8 @@ export function registerControlPanelRoutes(
       return identities;
     },
   );
+
+  app.get('/api/objects', async () => ({ objects: listObjectTypes(container.objectStore) }));
 
   // Present a credential and let the device decide (#136); the routes below
   // keep forcing an outcome.

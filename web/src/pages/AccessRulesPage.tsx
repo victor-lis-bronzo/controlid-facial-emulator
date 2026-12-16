@@ -4,6 +4,28 @@ import { useFcgi } from '../hooks/useFcgi.ts';
 interface AccessRuleRow {
   id: number;
   name: string;
+  /** 0 = block rule, 1 = permission rule (absent on older payloads: permission). */
+  type?: number;
+  /** Rule priority (absent on older payloads: 0). */
+  priority?: number;
+}
+
+const RULE_TYPES: { value: number; label: string }[] = [
+  { value: 1, label: 'Permissão' },
+  { value: 0, label: 'Bloqueio' },
+];
+const DEFAULT_TYPE = 1;
+const DEFAULT_PRIORITY = 0;
+
+function typeLabel(type: number | undefined): string {
+  return RULE_TYPES.find((t) => t.value === (type ?? DEFAULT_TYPE))?.label ?? String(type);
+}
+
+/** Priority as typed in the form: blank means the default (0); otherwise it must be a whole number. */
+function parsePriority(raw: string): number | null {
+  const text = raw.trim();
+  if (text === '') return DEFAULT_PRIORITY;
+  return /^-?\d+$/.test(text) ? Number(text) : null;
 }
 
 interface LoadAccessRulesResponse {
@@ -12,10 +34,14 @@ interface LoadAccessRulesResponse {
 
 interface AccessRuleFormData {
   name: string;
+  type: string;
+  priority: string;
 }
 
 const INITIAL_FORM_DATA: AccessRuleFormData = {
   name: '',
+  type: String(DEFAULT_TYPE),
+  priority: String(DEFAULT_PRIORITY),
 };
 
 interface NamedEntityRow {
@@ -119,6 +145,12 @@ export function AccessRulesPage() {
       setError('O nome da regra de acesso é obrigatório');
       return;
     }
+    const priority = parsePriority(formData.priority);
+    if (priority === null) {
+      setError('A prioridade deve ser um número inteiro');
+      return;
+    }
+    const type = Number(formData.type);
     try {
       setSubmitting(true);
       setError(null);
@@ -127,7 +159,14 @@ export function AccessRulesPage() {
         method: 'POST',
         body: JSON.stringify({
           object: 'access_rules',
-          values: [{ name: formData.name }],
+          values: [
+            {
+              name: formData.name,
+              // The device fills in the defaults (permission, priority 0) when they are left out.
+              ...(type === DEFAULT_TYPE ? {} : { type }),
+              ...(priority === DEFAULT_PRIORITY ? {} : { priority }),
+            },
+          ],
         }),
       });
 
@@ -142,7 +181,11 @@ export function AccessRulesPage() {
 
   const handleOpenEdit = async (accessRule: AccessRuleRow) => {
     setEditingAccessRule(accessRule);
-    setEditFormData({ name: accessRule.name });
+    setEditFormData({
+      name: accessRule.name,
+      type: String(accessRule.type ?? DEFAULT_TYPE),
+      priority: String(accessRule.priority ?? DEFAULT_PRIORITY),
+    });
     setError(null);
     setLoadingAssociations(true);
     try {
@@ -260,6 +303,11 @@ export function AccessRulesPage() {
       setError('O nome da regra de acesso é obrigatório');
       return;
     }
+    const priority = parsePriority(editFormData.priority);
+    if (priority === null) {
+      setError('A prioridade deve ser um número inteiro');
+      return;
+    }
     if (checkedGroupIds.size === 0) {
       setError('Selecione ao menos um grupo');
       return;
@@ -277,12 +325,18 @@ export function AccessRulesPage() {
       setSubmittingEdit(true);
       setError(null);
 
-      if (editFormData.name !== editingAccessRule.name) {
+      const changes: Record<string, string | number> = {};
+      if (editFormData.name !== editingAccessRule.name) changes.name = editFormData.name;
+      if (Number(editFormData.type) !== (editingAccessRule.type ?? DEFAULT_TYPE)) {
+        changes.type = Number(editFormData.type);
+      }
+      if (priority !== (editingAccessRule.priority ?? DEFAULT_PRIORITY)) changes.priority = priority;
+      if (Object.keys(changes).length > 0) {
         await fcgiFetch('/modify_objects.fcgi?object=access_rules', {
           method: 'POST',
           body: JSON.stringify({
             object: 'access_rules',
-            values: { name: editFormData.name },
+            values: changes,
             where: { id: editingAccessRule.id },
           }),
         });
@@ -425,6 +479,8 @@ export function AccessRulesPage() {
                 <tr>
                   <th className="px-6 py-3.5 font-semibold">ID</th>
                   <th className="px-6 py-3.5 font-semibold">Nome</th>
+                  <th className="px-6 py-3.5 font-semibold">Tipo</th>
+                  <th className="px-6 py-3.5 font-semibold">Prioridade</th>
                   <th className="px-6 py-3.5 font-semibold text-right">Ações</th>
                 </tr>
               </thead>
@@ -433,6 +489,10 @@ export function AccessRulesPage() {
                   <tr key={accessRule.id} className="hover:bg-surface-2 transition-colors">
                     <td className="px-6 py-4 font-mono text-xs text-muted">{accessRule.id}</td>
                     <td className="px-6 py-4 font-medium text-ink">{accessRule.name}</td>
+                    <td className="px-6 py-4 text-ink">{typeLabel(accessRule.type)}</td>
+                    <td className="px-6 py-4 font-mono text-xs text-muted">
+                      {accessRule.priority ?? DEFAULT_PRIORITY}
+                    </td>
                     <td className="px-6 py-4 text-right space-x-2">
                       <button
                         onClick={() => handleOpenEdit(accessRule)}
@@ -490,6 +550,45 @@ export function AccessRulesPage() {
                 />
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="accessRuleType"
+                    className="block text-xs font-semibold uppercase tracking-wider text-ink mb-1"
+                  >
+                    Tipo
+                  </label>
+                  <select
+                    id="accessRuleType"
+                    value={formData.type}
+                    onChange={(e) => setFormData({ ...formData, type: e.target.value })}
+                    className="w-full rounded-lg border border-line bg-surface-2 px-3.5 py-2 text-sm text-ink focus:border-focus focus:outline-none focus:ring-1 focus:ring-focus"
+                  >
+                    {RULE_TYPES.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label
+                    htmlFor="accessRulePriority"
+                    className="block text-xs font-semibold uppercase tracking-wider text-ink mb-1"
+                  >
+                    Prioridade
+                  </label>
+                  <input
+                    id="accessRulePriority"
+                    type="text"
+                    inputMode="numeric"
+                    value={formData.priority}
+                    onChange={(e) => setFormData({ ...formData, priority: e.target.value })}
+                    className="w-full rounded-lg border border-line bg-surface-2 px-3.5 py-2 text-sm text-ink focus:border-focus focus:outline-none focus:ring-1 focus:ring-focus"
+                  />
+                </div>
+              </div>
+
               <div className="flex justify-end gap-3 pt-2">
                 <button
                   type="button"
@@ -539,6 +638,45 @@ export function AccessRulesPage() {
                   placeholder="Ex: Acesso Administrativo"
                   className="w-full rounded-lg border border-line bg-surface-2 px-3.5 py-2 text-sm text-ink placeholder-muted focus:border-focus focus:outline-none focus:ring-1 focus:ring-focus"
                 />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="editAccessRuleType"
+                    className="block text-xs font-semibold uppercase tracking-wider text-ink mb-1"
+                  >
+                    Tipo
+                  </label>
+                  <select
+                    id="editAccessRuleType"
+                    value={editFormData.type}
+                    onChange={(e) => setEditFormData({ ...editFormData, type: e.target.value })}
+                    className="w-full rounded-lg border border-line bg-surface-2 px-3.5 py-2 text-sm text-ink focus:border-focus focus:outline-none focus:ring-1 focus:ring-focus"
+                  >
+                    {RULE_TYPES.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label
+                    htmlFor="editAccessRulePriority"
+                    className="block text-xs font-semibold uppercase tracking-wider text-ink mb-1"
+                  >
+                    Prioridade
+                  </label>
+                  <input
+                    id="editAccessRulePriority"
+                    type="text"
+                    inputMode="numeric"
+                    value={editFormData.priority}
+                    onChange={(e) => setEditFormData({ ...editFormData, priority: e.target.value })}
+                    className="w-full rounded-lg border border-line bg-surface-2 px-3.5 py-2 text-sm text-ink focus:border-focus focus:outline-none focus:ring-1 focus:ring-focus"
+                  />
+                </div>
               </div>
 
               {loadingAssociations ? (

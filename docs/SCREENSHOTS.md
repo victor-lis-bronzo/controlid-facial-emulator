@@ -72,6 +72,21 @@ emulator; the physical reader does not allow it. Model and firmware are read-onl
 
 ![Identity](screenshots/device.png)
 
+## Objetos
+
+Browse and edit every object type the API accepts. One tab per type (44), from the most used to
+the least used, with a jump search. Each tab has a `Dados` view (filter, pagination, create, edit
+in the row, delete) and an `Esquema` view (columns, types, primary key). Sensitive columns are
+masked and read-only types hide the write actions.
+
+![Objects: access rules](screenshots/objects.png)
+
+![Objects: schema](screenshots/objects-schema.png)
+
+![Objects: masked columns](screenshots/objects-users.png)
+
+![Objects: read-only type](screenshots/objects-readonly.png)
+
 ## Debug Console
 
 Simulate access events, present credentials, drive the mocked hardware and read the

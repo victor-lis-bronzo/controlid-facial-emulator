@@ -411,3 +411,99 @@ describe('Access Rules association management', () => {
     });
   });
 });
+
+describe('Access Rules type and priority', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem('controlid_session', 'auth-token-999');
+    vi.restoreAllMocks();
+  });
+
+  function mockRules(rules: Record<string, unknown>[], onWrite: (url: string, body: Record<string, unknown>) => void) {
+    return vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const urlString = String(url);
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      if (urlString.includes('/load_objects.fcgi?object=access_rules')) return ok(200, { access_rules: rules });
+      if (urlString.includes('/load_objects.fcgi?object=groups')) return ok(200, { groups: [{ id: 10, name: 'Admins' }] });
+      if (urlString.includes('/load_objects.fcgi?object=time_zones')) return ok(200, { time_zones: [{ id: 30, name: 'Comercial' }] });
+      if (urlString.includes('/load_objects.fcgi?object=portals')) return ok(200, { portals: [{ id: 40, name: 'Porta' }] });
+      if (urlString.includes('/load_objects.fcgi?object=group_access_rules')) return ok(200, { group_access_rules: [{ group_id: 10, access_rule_id: 1 }] });
+      if (urlString.includes('/load_objects.fcgi?object=access_rule_time_zones')) return ok(200, { access_rule_time_zones: [{ access_rule_id: 1, time_zone_id: 30 }] });
+      if (urlString.includes('/load_objects.fcgi?object=portal_access_rules')) return ok(200, { portal_access_rules: [{ portal_id: 40, access_rule_id: 1 }] });
+      if (urlString.includes('/create_objects.fcgi') || urlString.includes('/modify_objects.fcgi')) {
+        onWrite(urlString, body);
+        return ok(200, { ids: [2], changes: 1 });
+      }
+      return ok(404, {});
+    });
+  }
+
+  it('shows the type and the priority of each rule in the list', async () => {
+    mockRules(
+      [
+        { id: 1, name: 'Libera tudo', type: 1, priority: 5 },
+        { id: 2, name: 'Bloqueia noite', type: 0, priority: 9 },
+      ],
+      () => {},
+    );
+    renderAccessRulesPage();
+    await waitFor(() => expect(screen.getByText('Bloqueia noite')).toBeInTheDocument());
+    expect(screen.getByRole('columnheader', { name: 'Tipo' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Prioridade' })).toBeInTheDocument();
+    expect(screen.getByText('Bloqueio')).toBeInTheDocument();
+    expect(screen.getByText('Permissão')).toBeInTheDocument();
+    expect(screen.getByText('9')).toBeInTheDocument();
+    expect(screen.getByText('5')).toBeInTheDocument();
+  });
+
+  it('creates a block rule with a priority', async () => {
+    const writes: Record<string, unknown>[] = [];
+    mockRules([], (_url, body) => writes.push(body));
+    renderAccessRulesPage();
+    await waitFor(() => expect(screen.getByText('Nenhuma regra de acesso cadastrada no momento.')).toBeInTheDocument());
+
+    await userEvent.click(screen.getByRole('button', { name: /nova regra/i }));
+    await userEvent.type(screen.getByLabelText(/nome/i), 'Bloqueio noturno');
+    await userEvent.selectOptions(screen.getByLabelText('Tipo'), '0');
+    await userEvent.clear(screen.getByLabelText('Prioridade'));
+    await userEvent.type(screen.getByLabelText('Prioridade'), '7');
+    await userEvent.click(screen.getByRole('button', { name: /^salvar$/i }));
+
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]).toEqual({ object: 'access_rules', values: [{ name: 'Bloqueio noturno', type: 0, priority: 7 }] });
+  });
+
+  it('edits only the type and the priority that changed', async () => {
+    const writes: Record<string, unknown>[] = [];
+    mockRules([{ id: 1, name: 'Libera tudo', type: 1, priority: 5 }], (_url, body) => writes.push(body));
+    renderAccessRulesPage();
+    await waitFor(() => expect(screen.getByText('Libera tudo')).toBeInTheDocument());
+
+    await userEvent.click(screen.getByRole('button', { name: /editar libera tudo/i }));
+    await waitFor(() => expect(screen.getByLabelText('Admins')).toBeChecked());
+    expect(screen.getByLabelText('Prioridade')).toHaveValue('5');
+    await userEvent.selectOptions(screen.getByLabelText('Tipo'), '0');
+    await userEvent.clear(screen.getByLabelText('Prioridade'));
+    await userEvent.type(screen.getByLabelText('Prioridade'), '12');
+    await userEvent.click(screen.getByRole('button', { name: /salvar alterações/i }));
+
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]).toEqual({ object: 'access_rules', values: { type: 0, priority: 12 }, where: { id: 1 } });
+  });
+
+  it('rejects a priority that is not a whole number', async () => {
+    const writes: Record<string, unknown>[] = [];
+    mockRules([], (_url, body) => writes.push(body));
+    renderAccessRulesPage();
+    await waitFor(() => expect(screen.getByText('Nenhuma regra de acesso cadastrada no momento.')).toBeInTheDocument());
+
+    await userEvent.click(screen.getByRole('button', { name: /nova regra/i }));
+    await userEvent.type(screen.getByLabelText(/nome/i), 'X');
+    await userEvent.clear(screen.getByLabelText('Prioridade'));
+    await userEvent.type(screen.getByLabelText('Prioridade'), 'alta');
+    await userEvent.click(screen.getByRole('button', { name: /^salvar$/i }));
+
+    await waitFor(() => expect(screen.getByText('A prioridade deve ser um número inteiro')).toBeInTheDocument());
+    expect(writes).toHaveLength(0);
+  });
+});
