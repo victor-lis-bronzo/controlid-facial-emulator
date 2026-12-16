@@ -27,7 +27,7 @@ docker run -d --name emulator -p 8080:8080 \
   -e EMULATOR_STATE_MODE=ephemeral \
   -e EMULATOR_DEVICE_MODEL=idface-max \
   -e EMULATOR_FIRMWARE_VERSION=7.14.0 \
-  devvictorlis/controlid-emulator:api-1.3.0
+  victorlisbronzo/controlid-emulator:api-1.3.1
 ```
 
 | Variable | Use in CI |
@@ -67,7 +67,7 @@ jobs:
             --add-host host.docker.internal:host-gateway \
             -e EMULATOR_DEVICE_MODEL=${{ matrix.reader.model }} \
             -e EMULATOR_FIRMWARE_VERSION=${{ matrix.reader.firmware }} \
-            ${{ secrets.DOCKERHUB_USERNAME }}/controlid-emulator:api-1.3.0
+            ${{ secrets.DOCKERHUB_USERNAME }}/controlid-emulator:api-1.3.1
           until curl -sf -X POST localhost:8080/login.fcgi \
             -H 'content-type: application/json' \
             -d '{"login":"admin","password":"admin"}' >/dev/null; do sleep 1; done
