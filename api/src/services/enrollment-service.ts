@@ -19,6 +19,7 @@
  * reported in the `enroller_state` (`last_enroll`, `last_enroll_error`) and, for
  * `sync`, in the response.
  */
+import type { DeviceIdentityView } from './device-identity.js';
 import { ValidationError } from '../repositories/errors.js';
 import { NotFoundError } from '../routes/errors.js';
 import type { ObjectStore } from '../repositories/object-store.js';
@@ -102,7 +103,8 @@ export interface EnrollmentDeps {
   face: Pick<FaceService, 'analyze' | 'storePhoto' | 'isFull'>;
   users: Pick<UserRepository, 'existingIds'>;
   store: Pick<ObjectStore, 'load' | 'create' | 'modify'>;
-  deviceId: number;
+  /** The reader's identity, read on every use (editable at runtime). */
+  identity: Pick<DeviceIdentityView, 'deviceId'>;
   deviceModel: DeviceModel;
   schedule: Schedule;
   /** The photo the camera takes when an `auto` face enrollment captures by itself (a JPEG). */
@@ -150,7 +152,7 @@ export class EnrollmentService {
   }
 
   private response(userId: number | undefined, extra: Record<string, unknown>): Record<string, unknown> {
-    return { user_id: userId ?? 0, device_id: this.deps.deviceId, ...extra };
+    return { user_id: userId ?? 0, device_id: this.deps.identity.deviceId, ...extra };
   }
 
   /**

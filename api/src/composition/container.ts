@@ -51,6 +51,7 @@ import { TimeZoneService } from '../services/time-zone-service.js';
 import { AccessRuleService } from '../services/access-rule-service.js';
 import { DashboardService } from '../services/dashboard-service.js';
 import { DeviceStateRepository } from '../repositories/device-state-repository.js';
+import { DeviceIdentity } from '../services/device-identity.js';
 import { DeviceClock } from '../services/device-clock.js';
 import { AuditService } from '../services/audit-service.js';
 import { CredentialService } from '../services/credential-service.js';
@@ -119,6 +120,8 @@ export interface Container {
   readonly config: ConfigService;
   /** Device-level key/value state (credentials, clock offset, OEM, ...). */
   readonly deviceState: DeviceStateRepository;
+  /** The reader's device id and serial: one mutable source, editable from the panel. */
+  readonly identity: DeviceIdentity;
   /**
    * The emulated device clock. Anything that timestamps events (access logs,
    * decision engine, audit log) should read `clock.now()` rather than
@@ -195,6 +198,18 @@ export function buildContainer(
     firmwareLine: resolved.firmwareLine,
   });
   const deviceState = new DeviceStateRepository(db);
+  // One mutable source of the device id and serial, read by every service on each use.
+  const identity = new DeviceIdentity(deviceState, {
+    deviceId: resolved.deviceId,
+    deviceSerial: resolved.deviceSerial,
+    deviceModel: resolved.deviceModel,
+    firmwareLine: resolved.firmwareLine,
+    firmwareVersion: resolved.firmwareVersion,
+    deviceIdLocked: resolved.deviceIdLocked,
+    deviceSerialLocked: resolved.deviceSerialLocked,
+    deviceSerialCustom: resolved.deviceSerialCustom,
+    persistent: resolved.mode === 'persistent',
+  });
   const clock = new DeviceClock(overrides.now, deviceState);
   const audit = new AuditService(db, clock.now);
   const credentials = new CredentialService(deviceState, {
@@ -225,7 +240,7 @@ export function buildContainer(
   const notifier = new MonitorNotifier({
     push: pushEngine,
     config,
-    deviceId: resolved.deviceId,
+    identity,
     now: clock.now,
     photo: () => camera.accessPhoto(),
   });
@@ -248,7 +263,7 @@ export function buildContainer(
     notifier,
     pushEngine,
     users,
-    deviceId: resolved.deviceId,
+    identity,
     now: clock.now,
   });
 
@@ -285,7 +300,7 @@ export function buildContainer(
     accessLogs: users,
     notifier,
     now: clock.now,
-    deviceId: resolved.deviceId,
+    identity,
     deviceModel: resolved.deviceModel,
     schedule: overrides.hardwareSchedule,
   });
@@ -322,7 +337,7 @@ export function buildContainer(
     logger,
     http: deviceHttp,
     schedule: overrides.hardwareSchedule ?? defaultSchedule,
-    deviceId: resolved.deviceId,
+    identity,
     deviceModel: resolved.deviceModel,
     firmwareLine: resolved.firmwareLine,
     now: clock.now,
@@ -331,7 +346,7 @@ export function buildContainer(
     config,
     push: pushEngine,
     schedule: overrides.heartbeatSchedule ?? defaultSchedule,
-    deviceId: resolved.deviceId,
+    identity,
     now: clock.now,
   });
   const pushClient = new PushClientService({
@@ -340,7 +355,7 @@ export function buildContainer(
     logger,
     http: deviceHttp,
     schedule: overrides.hardwareSchedule ?? defaultSchedule,
-    deviceId: resolved.deviceId,
+    identity,
     strictPeriod: resolved.pushStrictPeriod === true,
   });
   const enrollment = new EnrollmentService({
@@ -355,7 +370,7 @@ export function buildContainer(
     face,
     users,
     store: objectStore,
-    deviceId: resolved.deviceId,
+    identity,
     deviceModel: resolved.deviceModel,
     schedule: overrides.hardwareSchedule ?? defaultSchedule,
     // The camera's idle frame is a 1x1 blank; an automatic capture needs a face-sized frame.
@@ -374,7 +389,7 @@ export function buildContainer(
     operationMode,
     online,
     schedule: overrides.hardwareSchedule ?? defaultSchedule,
-    deviceId: resolved.deviceId,
+    identity,
     deviceModel: resolved.deviceModel,
     now: clock.now,
   });
@@ -405,10 +420,9 @@ export function buildContainer(
     peripherals: [camera, enrollment, operationMode, online, pushClient, accessControl, extras],
     capacity,
     network,
+    identity,
     info: {
-      deviceId: resolved.deviceId,
       deviceModel: resolved.deviceModel,
-      deviceSerial: resolved.deviceSerial,
       firmwareVersion: resolved.firmwareVersion,
       firmwareLine: resolved.firmwareLine,
       webServerPort: resolved.port,
@@ -417,14 +431,14 @@ export function buildContainer(
   const oem = new OemService(deviceState, config, resolved.firmwareVersion);
   const redirect = new RedirectService(
     db,
-    { deviceId: resolved.deviceId, address: DEVICE_ADDRESS.ip },
+    { identity, address: DEVICE_ADDRESS.ip },
     overrides.redirectHttp,
   );
   const exports = new ExportService({
     store: objectStore,
     audit,
     now: clock.now,
-    deviceSerial: resolved.deviceSerial,
+    identity,
     ...(resolved.afdEmployer === undefined ? {} : { employer: resolved.afdEmployer }),
   });
   const diagnostics = new DiagnosticsService({
@@ -442,6 +456,7 @@ export function buildContainer(
     network,
     config,
     deviceState,
+    identity,
     clock,
     audit,
     credentials,

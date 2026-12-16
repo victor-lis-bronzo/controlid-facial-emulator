@@ -73,7 +73,7 @@ export class DeviceHarness {
   }
 
   async call(
-    method: 'GET' | 'POST' | 'DELETE',
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     path: string,
     payload?: unknown,
     options: { session?: boolean; contentType?: string; raw?: Buffer } = {},
@@ -106,7 +106,7 @@ export class DeviceHarness {
   post = (path: string, payload: unknown = {}): Promise<Res> => this.call('POST', path, payload);
   get = (path: string): Promise<Res> => this.call('GET', path);
   /** A control-panel call (no session). */
-  panel = (method: 'GET' | 'POST' | 'DELETE', path: string, payload?: unknown): Promise<Res> =>
+  panel = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, payload?: unknown): Promise<Res> =>
     this.call(method, path, payload, { session: false });
   /** POST binary data (`application/octet-stream`). */
   binary = (path: string, bytes: Buffer): Promise<Res> =>

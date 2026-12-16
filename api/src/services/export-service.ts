@@ -11,6 +11,7 @@
  * `export_objects`, the audit log line format, the exact AFD record layouts) are
  * documented divergences in the README.
  */
+import type { DeviceIdentityView } from './device-identity.js';
 import type { ObjectStore } from '../repositories/object-store.js';
 import { ValidationError } from '../repositories/errors.js';
 import { AUDIT_CATEGORIES, type AuditCategory, type AuditService } from './audit-service.js';
@@ -26,7 +27,8 @@ export interface ExportServiceDeps {
   store: ObjectStore;
   audit: AuditService;
   now: () => number;
-  deviceSerial: string;
+  /** The reader's identity, read on every use (editable at runtime). */
+  identity: Pick<DeviceIdentityView, 'deviceSerial'>;
   /** Employer data of the AFD header; the zeroed header when absent. */
   employer?: { document: string; cei: string; name: string };
 }
@@ -230,7 +232,7 @@ export class ExportService {
     const body = mode671
       ? this.afd671(records, personId, first, last, nowSeconds)
       : this.afd595(records, personId, first, last, nowSeconds);
-    return { contentType: TEXT, filename: `AFD${this.deps.deviceSerial}.txt`, body };
+    return { contentType: TEXT, filename: `AFD${this.deps.identity.deviceSerial}.txt`, body };
   }
 
   private afdFilters(input: Record<string, unknown>): {
@@ -315,7 +317,7 @@ export class ExportService {
         this.employerDocument(14),
         this.employerCei(12),
         this.employerName(),
-        this.deps.deviceSerial.padStart(17, '0').slice(-17),
+        this.deps.identity.deviceSerial.padStart(17, '0').slice(-17),
         ddmmyyyy(first),
         ddmmyyyy(last),
         ddmmyyyy(generated),
@@ -352,7 +354,7 @@ export class ExportService {
           this.employerDocument(14),
           this.employerCei(14),
           this.employerName(),
-          this.deps.deviceSerial.padStart(17, '0').slice(-17),
+          this.deps.identity.deviceSerial.padStart(17, '0').slice(-17),
           day(first),
           day(last),
           iso(generated),

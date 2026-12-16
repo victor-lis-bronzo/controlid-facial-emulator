@@ -21,6 +21,7 @@
  * State is in memory only: like the hardware it mocks, it starts clean at
  * every process start (documented divergence).
  */
+import type { DeviceIdentityView } from './device-identity.js';
 import type { ObjectStore } from '../repositories/object-store.js';
 import type { AccessLogEntry } from '../repositories/user-repository.js';
 import { ValidationError } from '../repositories/errors.js';
@@ -89,7 +90,8 @@ export interface DeviceHardwareDeps {
   notifier: Pick<MonitorNotifier, 'door' | 'secbox' | 'accessPhoto' | 'flush'>;
   /** Device clock, epoch ms. */
   now: () => number;
-  deviceId: number;
+  /** The reader's identity, read on every use (editable at runtime). */
+  identity: Pick<DeviceIdentityView, 'deviceId'>;
   deviceModel: DeviceModel;
   schedule?: Schedule;
 }
@@ -472,7 +474,7 @@ export class DeviceHardware {
       if (options.log !== false) {
         await this.deps.accessLogs.appendAccessLog({
           event: String(REASON_EVENT[action.reason]),
-          device_id: String(this.deps.deviceId),
+          device_id: String(this.deps.identity.deviceId),
           user_id: String(options.userId ?? 0),
           portal_id: String(options.portalId ?? 1),
         });
@@ -778,7 +780,7 @@ export class DeviceHardware {
     }
     const record = await this.deps.accessLogs.appendAccessLog({
       event: String(event),
-      device_id: String(this.deps.deviceId),
+      device_id: String(this.deps.identity.deviceId),
       user_id: String(userId),
       portal_id: String(portalId),
     });
@@ -980,7 +982,7 @@ export class DeviceHardware {
           event: 'secbox',
           type: open ? 'OPEN' : 'CLOSE',
           identification: String(id),
-          device_id: String(this.deps.deviceId),
+          device_id: String(this.deps.identity.deviceId),
           timestamp: String(Math.floor(this.deps.now() / 1000)),
         },
       ]);
@@ -997,7 +999,7 @@ export class DeviceHardware {
           event: 'door',
           type: open ? 'OPEN' : 'CLOSE',
           identification: String(id),
-          device_id: String(this.deps.deviceId),
+          device_id: String(this.deps.identity.deviceId),
           timestamp: String(Math.floor(this.deps.now() / 1000)),
         },
       ]);

@@ -13,6 +13,7 @@
  * consecutive failures put the device in contingency: events stop going out and
  * a `device_is_alive.fcgi` every `alive_interval` ms brings it back.
  */
+import type { DeviceIdentityView } from './device-identity.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { CameraService } from './camera-service.js';
 import type { ConfigService } from './config-service.js';
@@ -98,7 +99,8 @@ export interface OnlineClientDeps {
   logger: Pick<InterceptionLogger, 'recordOutbound'>;
   http: DeviceHttpFn;
   schedule: Schedule;
-  deviceId: number;
+  /** The reader's identity, read on every use (editable at runtime). */
+  identity: Pick<DeviceIdentityView, 'deviceId'>;
   deviceModel: DeviceModel;
   /** Firmware line: V6 sends mask-aware templates and cannot self-enroll. */
   firmwareLine: FirmwareLine;
@@ -357,7 +359,7 @@ export class OnlineClientService {
     input: Record<string, unknown>,
   ): Promise<{ endpoint: string; fields: Record<string, string | number | boolean> }> {
     const base = {
-      device_id: this.deps.deviceId,
+      device_id: this.deps.identity.deviceId,
       identifier_id: encodeIdentifier(text(input, 'identifier', 'win0')),
       time: Math.floor(this.deps.now() / 1000),
       uuid: randomUUID(),
@@ -559,7 +561,7 @@ export class OnlineClientService {
 
     const record = await this.deps.users.appendAccessLog({
       event: String(event),
-      device_id: String(this.deps.deviceId),
+      device_id: String(this.deps.identity.deviceId),
       user_id: String(userId),
       portal_id: String(portalId),
       identifier_id: String(sent.identifier_id),
@@ -622,7 +624,7 @@ export class OnlineClientService {
     return this.sendJson(settings, 'face_template_create.fcgi', {
       user_id: String(userId),
       registration: user?.registration ?? '',
-      device_id: String(this.deps.deviceId),
+      device_id: String(this.deps.identity.deviceId),
       face_template: template,
     });
   }
@@ -639,7 +641,7 @@ export class OnlineClientService {
     const info = readImageInfo(Buffer.from(imageBase64, 'base64'));
     return this.sendJson(settings, 'face_create.fcgi', {
       user_id: userId,
-      device_id: this.deps.deviceId,
+      device_id: this.deps.identity.deviceId,
       face: { image: imageBase64, width: info?.width ?? 0, height: info?.height ?? 0 },
     });
   }
@@ -651,7 +653,7 @@ export class OnlineClientService {
       throw new ValidationError('Online mode is off (general.online = 0).', 'online');
     }
     return this.sendJson(settings, 'new_rex_log.fcgi', {
-      device_id: this.deps.deviceId,
+      device_id: this.deps.identity.deviceId,
       rex_log: {
         time: Math.floor(this.deps.now() / 1000),
         event: 11,
@@ -679,7 +681,7 @@ export class OnlineClientService {
     }
     return this.sendJson(settings, 'new_user_enrolled.fcgi', {
       user_id: userId,
-      device_id: this.deps.deviceId,
+      device_id: this.deps.identity.deviceId,
       user_image: photo.bytes.toString('base64'),
       face_template: deriveFaceTemplate(photo.bytes).toString('base64'),
       image_timestamp: Math.floor(this.deps.now() / 1000),

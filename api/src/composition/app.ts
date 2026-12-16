@@ -44,6 +44,7 @@ import { registerFaceRoutes } from '../routes/fcgi/face-routes.js';
 import { registerExtrasRoutes } from '../routes/fcgi/extras-routes.js';
 import { registerDeviceRoutes } from '../routes/fcgi/device-routes.js';
 import { registerDeviceControlRoutes } from '../routes/control-panel/device-control-routes.js';
+import { registerIdentityControlRoutes } from '../routes/control-panel/identity-control-routes.js';
 import { registerHardwareControlRoutes } from '../routes/control-panel/hardware-control-routes.js';
 import { registerOnlineControlRoutes } from '../routes/control-panel/online-control-routes.js';
 import { registerControlPanelRoutes } from '../routes/control-panel/control-panel-routes.js';
@@ -462,6 +463,7 @@ export async function buildApp(
   registerExtrasRoutes(app, container, requireSession);
   registerControlPanelRoutes(app, container);
   registerHardwareControlRoutes(app, container);
+  registerIdentityControlRoutes(app, container);
   registerDeviceControlRoutes(app, container);
   registerOnlineControlRoutes(app, container);
   registerInterceptionRoutes(app, container);

@@ -65,6 +65,13 @@ Face capacity tiers (Lite / Pro) and licence upgrade.
 
 ![Customization](screenshots/customization.png)
 
+## Identidade
+
+Edit the reader's serial and device id without restarting. This control exists only in the
+emulator; the physical reader does not allow it. Model and firmware are read-only.
+
+![Identity](screenshots/device.png)
+
 ## Debug Console
 
 Simulate access events, present credentials, drive the mocked hardware and read the

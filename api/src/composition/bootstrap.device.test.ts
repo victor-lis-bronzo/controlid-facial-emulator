@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { bootstrap, resolveConfig } from './bootstrap.js';
 import { ConfigService } from '../services/config-service.js';
+import { DeviceStateRepository } from '../repositories/device-state-repository.js';
 
 describe('EMULATOR_DEVICE_MODEL / serial / firmware', () => {
   it('defaults to idface with a model-derived serial and firmware', () => {
@@ -132,5 +133,37 @@ describe('EMULATOR_AFD_EMPLOYER_* (#206)', () => {
     );
     expect(() => resolveConfig({ EMULATOR_AFD_EMPLOYER_NAME: 'A\r\nB' })).toThrow(/printable ASCII/);
     expect(() => resolveConfig({ EMULATOR_AFD_EMPLOYER_NAME: '日本' })).toThrow(/printable ASCII/);
+  });
+});
+
+describe('device identity locks and stored values (#222)', () => {
+  it('marks the fields fixed by EMULATOR_DEVICE_ID / EMULATOR_DEVICE_SERIAL', () => {
+    expect(resolveConfig({})).toMatchObject({ deviceIdLocked: false, deviceSerialLocked: false });
+    expect(resolveConfig({ EMULATOR_DEVICE_ID: '5', EMULATOR_DEVICE_SERIAL: 'X1' })).toMatchObject({
+      deviceIdLocked: true,
+      deviceSerialLocked: true,
+    });
+  });
+
+  it('adopts a stored hand-typed serial in persistent mode, not when the env fixes it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'emu-id-'));
+    try {
+      const env = { EMULATOR_STATE_MODE: 'persistent', EMULATOR_DB_PATH: join(dir, 'e.sqlite') };
+      const first = await bootstrap(env, { onWarning: () => {} });
+      const state = new DeviceStateRepository(first.db);
+      state.set('device_serial', 'HAND77');
+      state.set('device_serial_custom', '1');
+      first.db.$client.close();
+
+      const second = await bootstrap(env, { onWarning: () => {} });
+      expect(second.resolved).toMatchObject({ deviceSerial: 'HAND77', deviceSerialCustom: true });
+      second.db.$client.close();
+
+      const fixed = await bootstrap({ ...env, EMULATOR_DEVICE_SERIAL: 'ENV1' }, { onWarning: () => {} });
+      expect(fixed.resolved.deviceSerial).toBe('ENV1');
+      fixed.db.$client.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

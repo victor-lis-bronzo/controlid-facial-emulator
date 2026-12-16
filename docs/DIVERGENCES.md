@@ -35,6 +35,10 @@ is called out here so you can distinguish emulated behavior from the reference:
   `time_zones`.
 - **Synthetic `device_id`.** The device identifier used in payloads is a synthetic value
   (configurable via `EMULATOR_DEVICE_ID`) rather than a hardware serial. Without `EMULATOR_DEVICE_ID`, persistent mode generates it once and reuses it on every restart.
+  Both the `device_id` and the serial are also editable at runtime (panel tab **Identidade**,
+  `/api/device/identity`). This is an emulator-only control: a physical reader does not allow
+  changing its serial or device id. A field fixed by `EMULATOR_DEVICE_ID` / `EMULATOR_DEVICE_SERIAL`
+  stays read-only. See [CONFIGURATION.md](CONFIGURATION.md#reader-identity-editable-at-runtime).
 - **Push polling after a command.** The emulator polls again right after a command ran; set
   `EMULATOR_PUSH_STRICT_PERIOD=1` to always wait `push_request_period`. Which one a physical
   reader does is not documented.
