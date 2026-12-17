@@ -5,6 +5,43 @@ import { MemoryRouter } from 'react-router-dom';
 import { UsersPage } from './pages/UsersPage.tsx';
 import { AuthProvider } from './context/AuthContext.tsx';
 
+type FetchImpl = (url: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+
+/**
+ * Makes a `load_objects` mock behave like the real API: the internal `image_path` column is
+ * never on the wire, and who has a stored photo is answered by `user_list_images.fcgi`.
+ * (In these mocks `image_path` is only a marker for "this user has a photo".)
+ */
+function serverLike(impl: FetchImpl): FetchImpl {
+  return async (url, init) => {
+    const res = await impl(url, init);
+    const target = String(url);
+    if (target.includes('/user_list_images.fcgi')) {
+      const users = await usersOf(impl, init);
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ user_ids: users.filter((u) => u.image_path).map((u) => u.id) }),
+      } as Response;
+    }
+    if (target.includes('/load_objects.fcgi') && res.ok) {
+      const body = JSON.parse(await res.text()) as { users?: Array<Record<string, unknown>> };
+      if (body.users) {
+        const users = body.users.map(({ image_path: _unused, ...rest }) => rest);
+        return { ok: true, status: 200, text: async () => JSON.stringify({ ...body, users }) } as Response;
+      }
+      return { ok: true, status: 200, text: async () => JSON.stringify(body) } as Response;
+    }
+    return res;
+  };
+}
+
+async function usersOf(impl: FetchImpl, init?: RequestInit): Promise<Array<{ id: number; image_path?: string | null }>> {
+  const res = await impl('/load_objects.fcgi?object=users&session=x', { ...init, method: 'POST', body: JSON.stringify({ object: 'users' }) });
+  if (!res.ok) return [];
+  return (JSON.parse(await res.text()) as { users?: Array<{ id: number; image_path?: string | null }> }).users ?? [];
+}
+
 describe('Users Management via .fcgi (Issue #21)', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -13,7 +50,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
   });
 
   it('loads and lists users consuming POST /load_objects.fcgi?object=users with session query', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(serverLike(async (url) => {
       const urlString = String(url);
       if (urlString.includes('/load_objects.fcgi')) {
         return {
@@ -29,7 +66,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
         } as Response;
       }
       return { ok: false, status: 404, text: async () => '' } as Response;
-    });
+    }));
 
     render(
       <AuthProvider>
@@ -59,7 +96,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
   it('creates a new user consuming POST /create_objects.fcgi?object=users with session query and reloads list', async () => {
     let usersList = [{ id: 1, name: 'Carlos Alberto', registration: 'REG001' }];
 
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(serverLike(async (url, init) => {
       const urlString = String(url);
       const method = init?.method ?? 'GET';
 
@@ -82,7 +119,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
       }
 
       return { ok: false, status: 404, text: async () => '' } as Response;
-    });
+    }));
 
     render(
       <AuthProvider>
@@ -128,7 +165,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
   });
 
   it('omits password field in payload if password input is blank', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(serverLike(async (url, init) => {
       const urlString = String(url);
       const method = init?.method ?? 'GET';
 
@@ -149,7 +186,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
       }
 
       return { ok: false, status: 404, text: async () => '' } as Response;
-    });
+    }));
 
     render(
       <AuthProvider>
@@ -179,7 +216,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
 
   describe('User Editing via POST /modify_objects.fcgi (Issue #24)', () => {
     it('opens edit modal pre-filled with user data when Edit button is clicked', async () => {
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(serverLike(async (url) => {
         const urlString = String(url);
         if (urlString.includes('/load_objects.fcgi')) {
           return {
@@ -192,7 +229,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
           } as Response;
         }
         return { ok: false, status: 404, text: async () => '' } as Response;
-      });
+      }));
 
       render(
         <AuthProvider>
@@ -217,7 +254,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
     it('submits updated values via POST /modify_objects.fcgi?object=users with session and reloads list', async () => {
       let usersList = [{ id: 1, name: 'Carlos Alberto', registration: 'REG001' }];
 
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(serverLike(async (url, init) => {
         const urlString = String(url);
         const method = init?.method ?? 'GET';
 
@@ -240,7 +277,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
         }
 
         return { ok: false, status: 404, text: async () => '' } as Response;
-      });
+      }));
 
       render(
         <AuthProvider>
@@ -298,7 +335,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
     });
 
     it('omits password in values if password field was left blank when editing', async () => {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(serverLike(async (url, init) => {
         const urlString = String(url);
         const method = init?.method ?? 'GET';
 
@@ -322,7 +359,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
         }
 
         return { ok: false, status: 404, text: async () => '' } as Response;
-      });
+      }));
 
       render(
         <AuthProvider>
@@ -364,7 +401,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
 
   describe('User Deletion with Confirmation via POST /destroy_objects.fcgi (Issue #25)', () => {
     it('opens confirmation modal showing user name and registration when delete button is clicked', async () => {
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(serverLike(async (url) => {
         const urlString = String(url);
         if (urlString.includes('/load_objects.fcgi')) {
           return {
@@ -377,7 +414,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
           } as Response;
         }
         return { ok: false, status: 404, text: async () => '' } as Response;
-      });
+      }));
 
       render(
         <AuthProvider>
@@ -400,7 +437,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
     });
 
     it('cancels deletion when cancel button is clicked without calling destroy_objects.fcgi', async () => {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(serverLike(async (url) => {
         const urlString = String(url);
         if (urlString.includes('/load_objects.fcgi')) {
           return {
@@ -413,7 +450,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
           } as Response;
         }
         return { ok: false, status: 404, text: async () => '' } as Response;
-      });
+      }));
 
       render(
         <AuthProvider>
@@ -443,7 +480,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
     it('dispatches POST /destroy_objects.fcgi?object=users with session and reloads list upon confirmation', async () => {
       let usersList = [{ id: 1, name: 'Carlos Alberto', registration: 'REG001' }];
 
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(serverLike(async (url, init) => {
         const urlString = String(url);
         const method = init?.method ?? 'GET';
 
@@ -465,7 +502,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
         }
 
         return { ok: false, status: 404, text: async () => '' } as Response;
-      });
+      }));
 
       render(
         <AuthProvider>
@@ -508,7 +545,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
 
   describe('Facial Photo Management via POST /user_set_image.fcgi & GET /user_get_image.fcgi (Issue #26)', () => {
     it('renders a photo avatar for a user with image_path and initials for a user without one', async () => {
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(serverLike(async (url) => {
         const urlString = String(url);
         if (urlString.includes('/load_objects.fcgi')) {
           return {
@@ -524,7 +561,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
           } as Response;
         }
         return { ok: false, status: 404, text: async () => '' } as Response;
-      });
+      }));
 
       render(
         <AuthProvider>
@@ -548,7 +585,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
     });
 
     it('shows the photo controls in the edit modal, "Remover Foto" disabled without a photo', async () => {
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(serverLike(async (url) => {
         const urlString = String(url);
         if (urlString.includes('/load_objects.fcgi')) {
           return {
@@ -561,7 +598,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
           } as Response;
         }
         return { ok: false, status: 404, text: async () => '' } as Response;
-      });
+      }));
 
       render(
         <AuthProvider>
@@ -580,7 +617,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
     });
 
     it('enables "Remover Foto" in the edit modal when the user already has a photo', async () => {
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(serverLike(async (url) => {
         const urlString = String(url);
         if (urlString.includes('/load_objects.fcgi')) {
           return {
@@ -595,7 +632,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
           } as Response;
         }
         return { ok: false, status: 404, text: async () => '' } as Response;
-      });
+      }));
 
       render(
         <AuthProvider>
@@ -614,7 +651,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
     });
 
     it('uploads a valid JPEG via POST /user_set_image.fcgi with the session query param and refreshes the avatar', async () => {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(serverLike(async (url, init) => {
         const urlString = String(url);
         const method = init?.method ?? 'GET';
 
@@ -636,7 +673,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
           } as Response;
         }
         return { ok: false, status: 404, text: async () => '' } as Response;
-      });
+      }));
 
       render(
         <AuthProvider>
@@ -671,7 +708,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
     });
 
     it('rejects an oversized file client-side without calling fetch', async () => {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(serverLike(async (url) => {
         const urlString = String(url);
         if (urlString.includes('/load_objects.fcgi')) {
           return {
@@ -684,7 +721,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
           } as Response;
         }
         return { ok: false, status: 404, text: async () => '' } as Response;
-      });
+      }));
 
       render(
         <AuthProvider>
@@ -713,7 +750,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
     });
 
     it('rejects a disallowed mime type client-side without calling fetch', async () => {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(serverLike(async (url) => {
         const urlString = String(url);
         if (urlString.includes('/load_objects.fcgi')) {
           return {
@@ -726,7 +763,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
           } as Response;
         }
         return { ok: false, status: 404, text: async () => '' } as Response;
-      });
+      }));
 
       render(
         <AuthProvider>
@@ -758,7 +795,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
     });
 
     it('surfaces a server-side upload error (e.g. spoofed magic bytes rejected by the backend)', async () => {
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(serverLike(async (url, init) => {
         const urlString = String(url);
         const method = init?.method ?? 'GET';
 
@@ -780,7 +817,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
           } as Response;
         }
         return { ok: false, status: 404, text: async () => '' } as Response;
-      });
+      }));
 
       render(
         <AuthProvider>
@@ -804,7 +841,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
 
     it('removes the photo via POST /user_destroy_image.fcgi and reverts to the initials placeholder', async () => {
       let hasPhoto = true;
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(serverLike(async (url, init) => {
         const urlString = String(url);
         const method = init?.method ?? 'GET';
 
@@ -834,7 +871,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
           } as Response;
         }
         return { ok: false, status: 404, text: async () => '' } as Response;
-      });
+      }));
 
       render(
         <AuthProvider>
@@ -867,7 +904,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
     });
 
     it('surfaces an error and keeps the photo displayed when photo removal fails', async () => {
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(serverLike(async (url, init) => {
         const urlString = String(url);
         const method = init?.method ?? 'GET';
 
@@ -891,7 +928,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
           } as Response;
         }
         return { ok: false, status: 404, text: async () => '' } as Response;
-      });
+      }));
 
       render(
         <AuthProvider>
@@ -914,7 +951,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
 
   describe('User Creation with Photo (Issue #39)', () => {
     it('creates a user without a photo unchanged: no user_set_image.fcgi call, same payload', async () => {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(serverLike(async (url, init) => {
         const urlString = String(url);
         const method = init?.method ?? 'GET';
 
@@ -935,7 +972,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
         }
 
         return { ok: false, status: 404, text: async () => '' } as Response;
-      });
+      }));
 
       render(
         <AuthProvider>
@@ -972,7 +1009,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
       let usersList: Array<{ id: number; name: string; registration: string; image_path: string | null }> =
         [];
 
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(serverLike(async (url, init) => {
         const urlString = String(url);
         const method = init?.method ?? 'GET';
 
@@ -1012,7 +1049,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
         }
 
         return { ok: false, status: 404, text: async () => '' } as Response;
-      });
+      }));
 
       render(
         <AuthProvider>
@@ -1054,13 +1091,13 @@ describe('Users Management via .fcgi (Issue #21)', () => {
     });
 
     it('rejects an invalid mime type in the create form immediately, without calling fetch', async () => {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(serverLike(async (url) => {
         const urlString = String(url);
         if (urlString.includes('/load_objects.fcgi')) {
           return { ok: true, status: 200, text: async () => JSON.stringify({ users: [] }) } as Response;
         }
         return { ok: false, status: 404, text: async () => '' } as Response;
-      });
+      }));
 
       render(
         <AuthProvider>
@@ -1083,13 +1120,13 @@ describe('Users Management via .fcgi (Issue #21)', () => {
     });
 
     it('rejects an oversized file in the create form immediately, without calling fetch', async () => {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(serverLike(async (url) => {
         const urlString = String(url);
         if (urlString.includes('/load_objects.fcgi')) {
           return { ok: true, status: 200, text: async () => JSON.stringify({ users: [] }) } as Response;
         }
         return { ok: false, status: 404, text: async () => '' } as Response;
-      });
+      }));
 
       render(
         <AuthProvider>
@@ -1111,7 +1148,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
     });
 
     it('does not call user_set_image.fcgi when create_objects.fcgi fails, shows the error and keeps the modal open', async () => {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(serverLike(async (url, init) => {
         const urlString = String(url);
         const method = init?.method ?? 'GET';
 
@@ -1128,7 +1165,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
         }
 
         return { ok: false, status: 404, text: async () => '' } as Response;
-      });
+      }));
 
       render(
         <AuthProvider>
@@ -1160,7 +1197,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
       let usersList: Array<{ id: number; name: string; registration: string; image_path: string | null }> =
         [];
 
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(serverLike(async (url, init) => {
         const urlString = String(url);
         const method = init?.method ?? 'GET';
 
@@ -1183,7 +1220,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
         }
 
         return { ok: false, status: 404, text: async () => '' } as Response;
-      });
+      }));
 
       render(
         <AuthProvider>
@@ -1214,7 +1251,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
       let usersList: Array<{ id: number; name: string; registration: string; image_path: string | null }> =
         [];
 
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(serverLike(async (url, init) => {
         const urlString = String(url);
         const method = init?.method ?? 'GET';
 
@@ -1244,7 +1281,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
         }
 
         return { ok: false, status: 404, text: async () => '' } as Response;
-      });
+      }));
 
       render(
         <AuthProvider>
@@ -1282,7 +1319,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
       );
 
       // Re-selecting and re-uploading the photo from the already-open edit modal succeeds.
-      fetchSpy.mockImplementation(async (url, init) => {
+      fetchSpy.mockImplementation(serverLike(async (url, init) => {
         const urlString = String(url);
         const method = init?.method ?? 'GET';
 
@@ -1300,7 +1337,7 @@ describe('Users Management via .fcgi (Issue #21)', () => {
         }
 
         return { ok: false, status: 404, text: async () => '' } as Response;
-      });
+      }));
 
       const retryFile = new File([new Uint8Array([4, 5, 6])], 'retry.jpg', { type: 'image/jpeg' });
       const retryInput = screen.getByLabelText(/selecionar foto/i);
