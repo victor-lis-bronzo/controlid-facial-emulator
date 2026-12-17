@@ -157,17 +157,25 @@ Control-iD device's own admin UI. The theme is neutral and every screen carries 
 | --- | --- | --- |
 | Login | `/admin/login` | Authenticates via `login.fcgi` |
 | Início | `/admin/dashboard` | Reader identity, face capacity, integration status, counts, recent activity |
-| Usuários | `/admin/users` | Create, edit and delete users, upload or remove the face photo |
+| Usuários | `/admin/users` | Create, edit and delete users, upload or remove the face photo; paged (see below) |
 | Grupos, Horários, Portais, Regras de Acesso | `/admin/groups`, `/time-zones`, `/portals`, `/access-rules` | CRUD of the access-control objects and their associations (access rules also show and edit `type` and `priority`) |
-| Logs de Acesso | `/admin/access-logs` | Access log listing |
+| Logs de Acesso | `/admin/access-logs` | Access log listing, filter by event and user; paged (see below) |
 | Configurações | `/admin/settings` | Push, Monitor and Online targets, Monitor test, TOTP / REX log |
 | Licença e capacidade | `/admin/capacity` | Face capacity tiers and licence upgrade |
 | Rede e Wi-Fi | `/admin/network` | Network settings, IP conflict check, Wi-Fi (V8), SNMP |
 | Interfonia SIP | `/admin/sip` | SIP status, call, account, ring tone, phone icon |
 | Personalização | `/admin/customization` | Spoken messages, kiosk, streaming logo and video |
 | Identidade | `/admin/device` | Serial and `device_id` (editable, with a restore of the generated serial), model and firmware (read-only) |
-| Objetos | `/admin/objects` | Object browser: one tab per object type (`?tipo=<name>` opens one), jump search, `Dados` (filter on one column, pagination, create, edit in the row, delete) and `Esquema` (columns, types, primary key, related association tables); read-only types hide the write actions; sensitive columns (`password`, `salt`, `panic_*`, `cards.secret`, ...) are shown as dots and never requested, blob columns as a size |
+| Objetos | `/admin/objects` | Object browser: one tab per object type (`?tipo=<name>` opens one), jump search, `Dados` (filter on one column, server-side pagination, create, edit in the row, delete) and `Esquema` (columns, types, primary key, related association tables); read-only types hide the write actions; sensitive columns (`password`, `salt`, `panic_*`, `cards.secret`, ...) are shown as dots and never requested, blob columns as a size |
 | Debug Console | `/admin/debug` | Simulate events, present credentials, simulated hardware (door sensors, GPIO, alarm, HID / Wiegand cards, RFID module, connection test), remote enrollment, camera and face analysis, Monitor event triggers (operation mode, SIP call, USB drive), interception log |
+
+Every table (Usuários, Grupos, Horários, Portais, Regras de Acesso, Logs de Acesso and Objetos)
+ends with the same footer: record count, page `X de Y`, `Anterior` / `Próxima` and a `Linhas por
+página` selector (10, 20, 50 or 100; default 10). The size is one value for the whole panel, kept in
+`sessionStorage` for the browser session. The list screens load their whole list and page it in the
+browser; Objetos pages on the server with `limit` / `offset` and, while a column filter is applied,
+shows the page without a total. The Dashboard "Atividade recente" list is a fixed summary and is not
+paged.
 
 An older REST surface under `/api/admin/*` is still served (below); the panel does not use it.
 
