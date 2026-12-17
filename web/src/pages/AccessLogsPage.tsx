@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useFcgi } from '../hooks/useFcgi.ts';
+import { Pager } from '../components/Pager.tsx';
+import { usePagination } from '../lib/pagination.ts';
 
 interface AccessLogRow {
   id: number;
@@ -29,8 +31,6 @@ const EVENT_LABELS: Record<string, string> = {
   '8': 'Aguardando segunda pessoa',
 };
 
-const PAGE_SIZE = 20;
-
 function nameOf(list: Named[], id: string): string {
   if (!id || id === '0') return '—';
   return list.find((item) => String(item.id) === id)?.name ?? `#${id}`;
@@ -51,7 +51,6 @@ export function AccessLogsPage() {
   const [portals, setPortals] = useState<Named[]>([]);
   const [eventFilter, setEventFilter] = useState('');
   const [userFilter, setUserFilter] = useState('');
-  const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -87,9 +86,8 @@ export function AccessLogsPage() {
       (eventFilter === '' || log.event === eventFilter) &&
       (userFilter === '' || log.user_id === userFilter),
   );
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const current = Math.min(page, pages - 1);
-  const visible = filtered.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
+  const paging = usePagination(filtered);
+  const visible = paging.visible;
   const field =
     'rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-ink focus:border-focus focus:outline-none';
   const button =
@@ -109,7 +107,7 @@ export function AccessLogsPage() {
             value={eventFilter}
             onChange={(e) => {
               setEventFilter(e.target.value);
-              setPage(0);
+              paging.setPage(0);
             }}
           >
             <option value="">Todos os eventos</option>
@@ -125,7 +123,7 @@ export function AccessLogsPage() {
             value={userFilter}
             onChange={(e) => {
               setUserFilter(e.target.value);
-              setPage(0);
+              paging.setPage(0);
             }}
           >
             <option value="">Todos os usuários</option>
@@ -183,25 +181,15 @@ export function AccessLogsPage() {
             </table>
           </div>
         )}
-      </div>
-
-      <div className="mt-4 flex items-center justify-between text-xs text-muted">
-        <span>
-          {filtered.length} registro(s) · página {current + 1} de {pages}
-        </span>
-        <div className="flex gap-2">
-          <button type="button" className={button} disabled={current === 0} onClick={() => setPage(current - 1)}>
-            Anterior
-          </button>
-          <button
-            type="button"
-            className={button}
-            disabled={current >= pages - 1}
-            onClick={() => setPage(current + 1)}
-          >
-            Próxima
-          </button>
-        </div>
+        {!loading && (
+          <Pager
+            page={paging.page}
+            pageSize={paging.pageSize}
+            total={paging.total}
+            onPageChange={paging.setPage}
+            onPageSizeChange={paging.setPageSize}
+          />
+        )}
       </div>
     </div>
   );

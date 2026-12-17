@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useFcgi } from '../hooks/useFcgi.ts';
+import { Pager } from '../components/Pager.tsx';
+import { usePageSize } from '../lib/pagination.ts';
 import { Badge, DANGER, INPUT, Loading, Notice, PageHeader, PRIMARY, SECONDARY } from '../components/ui.tsx';
 import {
   MASK,
-  PAGE_SIZE,
   createColumns,
   displayValue,
   editableColumns,
@@ -51,6 +52,7 @@ export function ObjectsPage() {
 
   const [view, setView] = useState<View>('data');
   const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = usePageSize();
   const [filterColumn, setFilterColumn] = useState('');
   const [filterText, setFilterText] = useState('');
   const [appliedFilter, setAppliedFilter] = useState<{ column: string; text: string } | null>(null);
@@ -116,13 +118,13 @@ export function ObjectsPage() {
           fields: readableColumns(selected).map((c) => c.name),
           ...(where ? { where: [where] } : {}),
           ...(keys.length > 0 ? { order: [...keys, 'ascending'] } : {}),
-          limit: PAGE_SIZE + 1,
-          offset: page * PAGE_SIZE,
+          limit: pageSize + 1,
+          offset: page * pageSize,
         }),
       });
       const loaded = data[selected.name] ?? [];
-      setHasNext(loaded.length > PAGE_SIZE);
-      setRows(loaded.slice(0, PAGE_SIZE));
+      setHasNext(loaded.length > pageSize);
+      setRows(loaded.slice(0, pageSize));
     } catch (err) {
       setRows([]);
       setHasNext(false);
@@ -130,7 +132,7 @@ export function ObjectsPage() {
     } finally {
       setLoadingRows(false);
     }
-  }, [fcgiFetch, selected, page, appliedFilter]);
+  }, [fcgiFetch, selected, page, pageSize, appliedFilter]);
 
   useEffect(() => {
     void loadRows();
@@ -277,6 +279,12 @@ export function ObjectsPage() {
     setFilterText('');
     setPage(0);
     setAppliedFilter(null);
+  };
+
+  const changePageSize = (size: number) => {
+    setEditingId(null);
+    setPage(0);
+    setPageSize(size);
   };
 
   const goToPage = (next: number) => {
@@ -571,19 +579,15 @@ export function ObjectsPage() {
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3 text-sm text-muted">
-                  <span>
-                    {appliedFilter ? 'Resultado do filtro' : `${selected.rowCount} registro(s)`} · página {page + 1}
-                  </span>
-                  <div className="flex gap-2">
-                    <button type="button" className={SECONDARY} disabled={page === 0 || loadingRows} onClick={() => goToPage(page - 1)}>
-                      Anterior
-                    </button>
-                    <button type="button" className={SECONDARY} disabled={!hasNext || loadingRows} onClick={() => goToPage(page + 1)}>
-                      Próxima
-                    </button>
-                  </div>
-                </div>
+                <Pager
+                  page={page}
+                  pageSize={pageSize}
+                  total={appliedFilter ? null : selected.rowCount}
+                  hasNext={hasNext}
+                  busy={loadingRows}
+                  onPageChange={goToPage}
+                  onPageSizeChange={changePageSize}
+                />
               </div>
             )}
           </section>

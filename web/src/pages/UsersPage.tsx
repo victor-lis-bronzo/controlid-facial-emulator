@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useFcgi } from '../hooks/useFcgi.ts';
+import { Pager } from '../components/Pager.tsx';
+import { usePagination } from '../lib/pagination.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { Avatar } from '../components/Avatar.tsx';
 import { PhotoField } from '../components/PhotoField.tsx';
@@ -32,6 +34,7 @@ export function UsersPage() {
   const { session } = useAuth();
 
   const [users, setUsers] = useState<UserItem[]>([]);
+  const paging = usePagination(users);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -271,7 +274,7 @@ export function UsersPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
-                  {users.map((user) => (
+                  {paging.visible.map((user) => (
                     <tr key={user.id} className="hover:bg-surface-2 transition-colors">
                       <td className="px-6 py-4">
                         <Avatar
@@ -308,6 +311,15 @@ export function UsersPage() {
                 </tbody>
               </table>
             </div>
+          )}
+          {!loading && (
+            <Pager
+              page={paging.page}
+              pageSize={paging.pageSize}
+              total={paging.total}
+              onPageChange={paging.setPage}
+              onPageSizeChange={paging.setPageSize}
+            />
           )}
         </div>
 
