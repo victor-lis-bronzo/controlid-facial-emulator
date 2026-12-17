@@ -79,6 +79,9 @@ the least used, with a jump search. Each tab has a `Dados` view (filter, paginat
 in the row, delete) and an `Esquema` view (columns, types, primary key). Sensitive columns are
 masked and read-only types hide the write actions.
 
+Every table in the panel has the same footer: total, current page, `Anterior`/`Próxima` and a
+`Linhas por página` selector (10, 20, 50 or 100; the default is 10).
+
 ![Objects: access rules](screenshots/objects.png)
 
 ![Objects: schema](screenshots/objects-schema.png)
