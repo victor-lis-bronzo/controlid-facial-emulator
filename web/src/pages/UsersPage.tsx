@@ -66,7 +66,20 @@ export function UsersPage() {
         method: 'POST',
         body: JSON.stringify({ object: 'users' }),
       });
-      setUsers(data.users || []);
+      const loaded = data.users || [];
+      // The API never exposes the internal `image_path` column: which users have a stored
+      // photo comes from `user_list_images.fcgi` (a failure there only means "no photos").
+      let withPhoto = new Set<number>();
+      try {
+        const listed = await fcgiFetch<{ user_ids?: number[] }>('/user_list_images.fcgi', {
+          method: 'POST',
+          body: JSON.stringify({}),
+        });
+        withPhoto = new Set(listed.user_ids ?? []);
+      } catch {
+        // photos are decoration; the list itself loaded
+      }
+      setUsers(loaded.map((u) => ({ ...u, image_path: withPhoto.has(u.id) ? 'photo' : null })));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao carregar usuários');
     } finally {
