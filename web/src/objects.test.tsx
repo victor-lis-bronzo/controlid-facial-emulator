@@ -223,24 +223,63 @@ describe('Objetos page: Dados and Esquema', () => {
     expect(calls.at(-1)?.body.where).toBeUndefined();
   });
 
-  it('paginates with limit/offset', async () => {
+  it('paginates with limit/offset using the shared page size (10 by default)', async () => {
     const many = Array.from({ length: 25 }, (_, i) => ({ id: i + 1, name: `Pessoa ${i + 1}` }));
     const calls = mockApi({ users: many });
     renderPage();
-    await screen.findByText('Pessoa 20');
-    expect(screen.queryByText('Pessoa 21')).not.toBeInTheDocument();
+    await screen.findByText('Pessoa 10');
+    expect(screen.queryByText('Pessoa 11')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled();
-    expect(calls.at(-1)?.body).toMatchObject({ limit: 21, offset: 0, order: ['id', 'ascending'] });
+    expect(calls.at(-1)?.body).toMatchObject({ limit: 11, offset: 0, order: ['id', 'ascending'] });
+    expect(screen.getByLabelText('Linhas por página')).toHaveValue('10');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Próxima' }));
+    await screen.findByText('Pessoa 20');
+    expect(screen.queryByText('Pessoa 1')).not.toBeInTheDocument();
+    expect(screen.getByText(/página 2/)).toBeInTheDocument();
+    expect(calls.at(-1)?.body).toMatchObject({ limit: 11, offset: 10 });
 
     await userEvent.click(screen.getByRole('button', { name: 'Próxima' }));
     await screen.findByText('Pessoa 25');
-    expect(screen.queryByText('Pessoa 1')).not.toBeInTheDocument();
-    expect(screen.getByText(/página 2/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Próxima' })).toBeDisabled();
     expect(calls.at(-1)?.body).toMatchObject({ offset: 20 });
 
     await userEvent.click(screen.getByRole('button', { name: 'Anterior' }));
+    await screen.findByText('Pessoa 11');
+  });
+
+  it('requests the chosen page size and restarts from page 1 when it changes', async () => {
+    const many = Array.from({ length: 25 }, (_, i) => ({ id: i + 1, name: `Pessoa ${i + 1}` }));
+    const calls = mockApi({ users: many });
+    renderPage();
+    await screen.findByText('Pessoa 10');
+    await userEvent.click(screen.getByRole('button', { name: 'Próxima' }));
+    await screen.findByText('Pessoa 20');
+
+    await userEvent.selectOptions(screen.getByLabelText('Linhas por página'), '20');
     await screen.findByText('Pessoa 1');
+    expect(screen.getByText('Pessoa 20')).toBeInTheDocument();
+    expect(screen.queryByText('Pessoa 21')).not.toBeInTheDocument();
+    expect(calls.at(-1)?.body).toMatchObject({ limit: 21, offset: 0 });
+    expect(screen.getByText(/página 1/)).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByLabelText('Linhas por página'), '50');
+    await screen.findByText('Pessoa 25');
+    expect(calls.at(-1)?.body).toMatchObject({ limit: 51, offset: 0 });
+    expect(screen.getByRole('button', { name: 'Próxima' })).toBeDisabled();
+  });
+
+  it('shows no total while a filter is applied', async () => {
+    mockApi({ users: [{ id: 1, name: 'Ana' }, { id: 2, name: 'Beto' }] });
+    renderPage();
+    await screen.findByText('Ana');
+    expect(screen.getByText('3 registro(s) · página 1 de 1')).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByLabelText('Coluna do filtro'), 'name');
+    await userEvent.type(screen.getByLabelText('Valor do filtro'), 'Ana');
+    await userEvent.click(screen.getByRole('button', { name: 'Filtrar' }));
+    await waitFor(() => expect(screen.queryByText('Beto')).not.toBeInTheDocument());
+    expect(screen.getByText('Resultado do filtro · página 1')).toBeInTheDocument();
   });
 });
 

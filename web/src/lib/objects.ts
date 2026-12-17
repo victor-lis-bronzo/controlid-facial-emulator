@@ -22,7 +22,6 @@ export interface ObjectType {
 export type ObjectRow = Record<string, unknown>;
 
 export const MASK = '••••••••';
-export const PAGE_SIZE = 20;
 
 export const isNumeric = (column: ObjectColumn): boolean =>
   column.type === 'int' || column.type === 'int64' || column.type === 'bool';

@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom/vitest';
+import { resetPageSizeCache } from '../lib/pagination.ts';
 
 class MemoryStorage implements Storage {
   private store = new Map<string, string>();
@@ -50,3 +51,13 @@ if (typeof URL.createObjectURL !== 'function') {
 if (typeof URL.revokeObjectURL !== 'function') {
   URL.revokeObjectURL = () => {};
 }
+
+// The page size is one panel-wide value kept for the session: every test starts from the default.
+beforeEach(() => {
+  try {
+    window.sessionStorage.clear();
+  } catch {
+    // no storage in this environment
+  }
+  resetPageSizeCache();
+});

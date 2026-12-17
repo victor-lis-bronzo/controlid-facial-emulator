@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useFcgi } from '../hooks/useFcgi.ts';
+import { Pager } from '../components/Pager.tsx';
+import { usePagination } from '../lib/pagination.ts';
 
 interface GroupRow {
   id: number;
@@ -44,6 +46,7 @@ export function GroupsPage() {
   const { fcgiFetch } = useFcgi();
 
   const [groups, setGroups] = useState<GroupItem[]>([]);
+  const paging = usePagination(groups);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -310,7 +313,7 @@ export function GroupsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {groups.map((group) => (
+                {paging.visible.map((group) => (
                   <tr key={group.id} className="hover:bg-surface-2 transition-colors">
                     <td className="px-6 py-4 font-mono text-xs text-muted">{group.id}</td>
                     <td className="px-6 py-4 font-medium text-ink">{group.name}</td>
@@ -338,6 +341,15 @@ export function GroupsPage() {
               </tbody>
             </table>
           </div>
+        )}
+        {!loading && (
+          <Pager
+            page={paging.page}
+            pageSize={paging.pageSize}
+            total={paging.total}
+            onPageChange={paging.setPage}
+            onPageSizeChange={paging.setPageSize}
+          />
         )}
       </div>
 

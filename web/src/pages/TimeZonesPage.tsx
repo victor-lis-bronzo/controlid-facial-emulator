@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useFcgi } from '../hooks/useFcgi.ts';
+import { Pager } from '../components/Pager.tsx';
+import { usePagination } from '../lib/pagination.ts';
 
 interface TimeZoneRow {
   id: number;
@@ -131,6 +133,7 @@ export function TimeZonesPage() {
   const { fcgiFetch } = useFcgi();
 
   const [timeZones, setTimeZones] = useState<TimeZoneItem[]>([]);
+  const paging = usePagination(timeZones);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -437,7 +440,7 @@ export function TimeZonesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {timeZones.map((timeZone) => (
+                {paging.visible.map((timeZone) => (
                   <tr key={timeZone.id} className="hover:bg-surface-2 transition-colors">
                     <td className="px-6 py-4 font-mono text-xs text-muted">{timeZone.id}</td>
                     <td className="px-6 py-4 font-medium text-ink">{timeZone.name}</td>
@@ -465,6 +468,15 @@ export function TimeZonesPage() {
               </tbody>
             </table>
           </div>
+        )}
+        {!loading && (
+          <Pager
+            page={paging.page}
+            pageSize={paging.pageSize}
+            total={paging.total}
+            onPageChange={paging.setPage}
+            onPageSizeChange={paging.setPageSize}
+          />
         )}
       </div>
 
