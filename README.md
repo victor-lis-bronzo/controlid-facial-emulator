@@ -27,6 +27,6 @@ It exists so that integrations with the reader can run in automated tests and CI
 | [docs/CURRENT_STATE.md](docs/CURRENT_STATE.md) | Architecture and components |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Repository layout, build/lint/test, CI/CD, releases |
 | [docs/REFERENCES.md](docs/REFERENCES.md) | Official Control iD sources the behaviour is grounded in |
-| [docs/adr/](docs/adr/) | Architecture decision records |
+| [docs/adr/](docs/adr/) | Architecture decision records: [source of truth](docs/adr/0001-access-api-fidelity-source-of-truth.md), [route coverage](docs/adr/0002-full-route-coverage-mocked-hardware.md), [facial readers only](docs/adr/0003-facial-readers-only-scope.md) |
 
 License: [MIT](LICENSE).
