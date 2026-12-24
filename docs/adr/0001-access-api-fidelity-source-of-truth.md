@@ -1,17 +1,18 @@
-# Access API oficial como fonte única de verdade para fidelidade
+# The official Access API as the single source of truth for fidelity
 
-O emulador precisa decidir, para cada endpoint/payload `.fcgi`, o que conta
-como "correto". Decidimos que a [documentação oficial da Access API do
-Control-iD](https://www.controlid.com.br/docs/access-api-pt/) (complementada
-pelos exemplos oficiais em `controlid/integracao`) é a única fonte de
-verdade para paths, métodos, nomes de campo e formas de payload — não a
-intuição do desenvolvedor nem comportamento inferido por engenharia reversa
-de hardware físico. Toda divergência deliberada em relação a essa fonte deve
-ser documentada explicitamente na seção "Documented divergences" do
-`README.md`; divergência não documentada é tratada como bug, não como
-design.
+[Original em português](0001-access-api-fidelity-source-of-truth.pt-BR.md)
 
-**Consequences**: um endpoint ou campo sem correspondência rastreável na doc
-oficial (ou nos exemplos de integração) não deve ser adicionado à superfície
-`.fcgi` sem antes virar uma entrada em "Documented divergences" — esse é o
-crivo de review para qualquer PR que toque `api/src/routes/fcgi/`.
+For each `.fcgi` endpoint and payload, the emulator has to decide what counts
+as "correct". We decided that the [official Control iD Access API
+documentation](https://www.controlid.com.br/docs/access-api-pt/) (complemented
+by the official examples in `controlid/integracao`) is the only source of truth
+for paths, methods, field names and payload shapes. The developer's intuition
+and behavior inferred by reverse engineering physical hardware are not. Every
+deliberate divergence from this source must be explicitly documented in the
+"Documented divergences" section of `README.md`. An undocumented divergence is
+treated as a bug, not as design.
+
+**Consequences**: an endpoint or field with no traceable match in the official
+documentation (or in the integration examples) must not be added to the `.fcgi`
+surface without first becoming an entry in "Documented divergences". This is the
+review criterion for any PR that touches `api/src/routes/fcgi/`.

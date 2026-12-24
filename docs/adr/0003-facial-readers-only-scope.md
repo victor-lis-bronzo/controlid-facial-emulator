@@ -1,17 +1,19 @@
-# Escopo: somente leitores faciais (iDFace e iDFace Max)
+# Scope: facial readers only (iDFace and iDFace Max)
 
-Este projeto é o **Control-iD Facial Emulator**. A meta de "cobrir todas as rotas da Access API"
-(ADR 0002) é substituída por: **cobrir tudo o que um leitor facial expõe** (iDFace V6/V8 e
-iDFace Max V7/V8, com as licenças Lite/Pro) e a forma como ele conversa com o sistema externo
-(Monitor, Push e Online).
+[Original em português](0003-facial-readers-only-scope.pt-BR.md)
 
-- **Mocado:** a decisão de acesso, o reconhecimento facial real, o hardware (relés, câmera,
-  rede). A rota existe e responde como o dispositivo.
-- **Fiel (não mocado):** caminhos, métodos, campos, formatos de resposta, payloads
-  dispositivo→servidor.
-- **Fora de escopo, definitivamente:** catraca (`catra_*`, `open_collector`), UHF, OSDP,
-  leitura biométrica digital (`new_biometric_*`, `template_*`, `bio_id`) e as linhas
-  iDBlock/iDFlex/iDAccess/iDFit/iDBox. Os objetos `uhf_tags` e `catra_infos` foram removidos.
+This project is the **Control iD Facial Emulator**. The goal of "covering every route of the
+Access API" ([ADR 0002](0002-full-route-coverage-mocked-hardware.md)) is replaced by: **cover
+everything a facial reader exposes** (iDFace V6/V8 and iDFace Max V7/V8, with the Lite/Pro
+licenses) and the way it talks to the external system (Monitor, Push and Online).
 
-**Consequences:** "Route Gap" passa a significar apenas rota de leitor facial ainda não
-implementada; o roadmap vive na issue #107.
+- **Mocked:** the access decision, real facial recognition, the hardware (relays, camera,
+  network). The route exists and answers like the device.
+- **Faithful (not mocked):** paths, methods, fields, response formats, device-to-server
+  payloads.
+- **Out of scope, for good:** turnstile (`catra_*`, `open_collector`), UHF, OSDP, fingerprint
+  reading (`new_biometric_*`, `template_*`, `bio_id`) and the iDBlock/iDFlex/iDAccess/iDFit/iDBox
+  lines. The `uhf_tags` and `catra_infos` objects were removed.
+
+**Consequences:** "Route Gap" now means only a facial reader route that is not implemented yet.
+The roadmap lives in issue #107.
